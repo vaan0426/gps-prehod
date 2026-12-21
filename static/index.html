@@ -1,0 +1,1597 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<script src="/shim.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Трансфер към LocTracker</title>
+<meta name="claude:search" content="Приложение по стъпки за прехвърляне на автопарк от стара GPS фирма към LocTracker, с устройства Teltonika. Избираш кола от списъка, снимаш талона и се попълват марка, модел и година, резервоарът идва от списъка с резервоари. После избираш смяна на SIM карта (рестарт на конфигурацията, прехвърляне във FOTA, нова SIM със сканиране) или ново устройство (сканиране на QR код). Накрая проверка в LocTracker: колата светва в зелено, когато се вижда с данни. Всяка работа отива в архив и става съобщение за Viber, а справката за направените коли се изтегля като отделен файл за споделяне.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#111,#f1f0ea);--mut:light-dark(#5a5a56,#aaa9a2);--pl:light-dark(#d8d8d4,#2c2c2a);--pl2:light-dark(#f1f1ee,#222221);--ln:light-dark(#111,#ecebe5);--bad:light-dark(#c3261a,#ff8072);--card:light-dark(#fff,#20201f);--ok:light-dark(#13803a,#4fd282);--okbg:light-dark(#e2f4e8,#15301e);--wait:light-dark(#9a5800,#f3b14a);--waitbg:light-dark(#fff2d9,#33270f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:980px;margin:0 auto}
+h1{font-size:clamp(28px,4.4vw,46px);line-height:1.05;font-weight:800;margin:0;letter-spacing:-.01em;overflow-wrap:anywhere}
+h2{font-size:24px;line-height:1.15;margin:0 0 12px;font-weight:800}
+h3{font-size:17px;margin:22px 0 8px;font-weight:800}
+p{margin:0}
+.mut{color:var(--mut)}
+button,select,input,textarea{font:inherit;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:6px;border:2px solid var(--ln);background:transparent;cursor:pointer;font-weight:700;color:var(--ink)}
+button:disabled{opacity:.45;cursor:default}
+.pri{background:var(--ln);color:var(--bg)}
+input,select,textarea{font-size:16px;min-height:44px;padding:8px 10px;border:1.5px solid var(--mut);border-radius:6px;background:var(--card);color:var(--ink);width:100%}
+textarea{resize:vertical;line-height:1.4}
+input[type=checkbox],input[type=radio]{width:24px;height:24px;min-height:0;padding:0;flex:none;accent-color:var(--ln);margin:1px 0 0}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+label{display:grid;gap:4px;font-size:14px;color:var(--mut)}
+pre,.scroll{overflow-x:auto}
+.lnk2{border:0;padding:0;background:none;text-align:start;border-radius:2px;text-decoration:underline;font-weight:700;min-height:36px}
+[hidden]{display:none!important}
+.acts{display:flex;flex-wrap:wrap;gap:8px}
+.go{font-size:18px;min-height:52px;padding:0 22px}
+
+.top{padding-bottom:10px}
+.eyebrow{font-size:16px;font-weight:500;margin-bottom:6px}
+.sub{margin-top:6px;color:var(--mut);font-size:15px}
+#sync.w{color:var(--bad);font-weight:700}
+
+.hero{padding-top:8px}
+.cnts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media(max-width:700px){.cnts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.cnt{display:grid;justify-items:start;gap:2px;text-align:start;padding:12px 14px;min-height:0;border:2px solid var(--pl);border-radius:10px;font-weight:500}
+.cnt b{font-size:clamp(34px,6vw,54px);line-height:1;font-weight:800;letter-spacing:-.02em}
+.cnt span{font-size:15px;line-height:1.25}
+.cnt[aria-pressed=true]{border-color:var(--ln);background:var(--pl2)}
+.cnt.ok b{color:var(--ok)}.cnt.wait b{color:var(--wait)}
+.bar{display:flex;height:14px;background:var(--pl);border-radius:3px;overflow:hidden;margin-top:14px}
+.bar i{display:block;height:100%;width:0}
+#bar-ok{background:var(--ok)}#bar-w{background:var(--wait)}#bar-p{background:var(--ln)}
+.barl{font-size:14px;color:var(--mut);margin-top:6px}
+
+.find{display:flex;gap:8px;align-items:stretch}
+.find input{font-size:20px;min-height:54px;font-weight:700;text-transform:uppercase}
+.find input::placeholder{text-transform:none;font-weight:500;font-size:17px}
+.cars{list-style:none;margin:12px 0 0;padding:0;border-top:2px solid var(--ln)}
+.cars li{border-bottom:1px solid var(--pl)}
+.car{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:4px 12px;align-items:center;width:100%;border:0;border-radius:0;background:none;padding:10px 4px;text-align:start;font-weight:500;min-height:58px}
+.car:hover{background:var(--pl2)}
+.car b{font-size:19px;font-weight:800;letter-spacing:.01em}
+.car small{display:block;color:var(--mut);font-size:14px;line-height:1.3}
+.dot{width:16px;height:16px;border-radius:50%;border:2px solid var(--mut);background:transparent}
+.dot.ok,.dot.seen{background:var(--ok);border-color:var(--ok)}
+.dot.wait{background:var(--wait);border-color:var(--wait)}
+.dot.prog{background:var(--ln);border-color:var(--ln)}
+.pill{font-size:13px;font-weight:700;border-radius:99px;padding:2px 10px;white-space:nowrap;border:1.5px solid var(--pl);color:var(--mut)}
+.pill.ok{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.pill.seen{border-color:var(--ok);color:var(--ok)}
+.pill.wait{background:var(--waitbg);border-color:var(--wait);color:var(--wait)}
+.pill.prog{border-color:var(--ln);color:var(--ink)}
+.warnmark{color:var(--bad);font-weight:800}
+.empty{padding:22px 0 8px;display:grid;gap:10px;justify-items:start}
+.empty .et{font-size:22px;font-weight:800;line-height:1.2}
+.count{font-size:14px;color:var(--mut);margin-top:10px}
+
+.low{background:var(--pl)}
+.low .filebtn,.low button{background:var(--bg)}
+.low .filebtn.pri{background:var(--ln)}
+.rsum{font-size:20px;font-weight:700;margin:0 0 14px}
+.ltres{margin-top:14px;background:var(--bg);border-radius:8px;padding:12px 14px;font-size:15px}
+.note{font-size:14px;color:var(--mut);margin-top:10px}
+
+.more details{border-top:2px solid var(--ln);padding:6px 0}
+.more details:last-child{border-bottom:2px solid var(--ln)}
+.more summary{cursor:pointer;font-size:19px;font-weight:800;padding:10px 0;list-style-position:outside}
+.more summary small{font-weight:500;color:var(--mut);font-size:15px}
+.more .in{padding:4px 0 18px}
+table{width:100%;border-collapse:collapse}
+th{text-align:start;font-size:14px;color:var(--mut);font-weight:500;padding:8px;border-bottom:2px solid var(--ln)}
+td{padding:10px 8px;border-bottom:1px solid var(--pl);vertical-align:top}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--pl2)}
+td small{display:block;color:var(--mut);font-size:13px}
+.tag{display:inline-block;font-size:13px;font-weight:700;border:1.5px solid var(--ln);border-radius:4px;padding:0 6px;margin:0 4px 4px 0;white-space:nowrap}
+.tag.no{border-color:var(--bad);color:var(--bad)}
+.tag.ok{border-color:var(--ok);color:var(--ok)}
+.tag.wait{border-color:var(--wait);color:var(--wait)}
+.g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:520px){.g2,.g3{grid-template-columns:minmax(0,1fr)}}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+.mono{background:var(--bg);padding:12px 14px;border:2px solid var(--ln);border-radius:6px;white-space:pre-wrap;overflow-wrap:anywhere;font:500 15px/1.5 ui-monospace,Consolas,monospace;margin:8px 0}
+
+.ed{position:fixed;inset:0;z-index:20;background:rgb(0 0 0/.45);display:flex;justify-content:flex-end}
+#imp{z-index:30}
+.box{background:var(--bg);width:min(640px,100%);height:100%;overflow-y:auto;padding:16px max(20px,env(safe-area-inset-right,0px)) 0 20px;overscroll-behavior:contain;display:flex;flex-direction:column}
+.box>*{flex:none}
+.box header{display:flex;gap:12px;align-items:start;justify-content:space-between;margin-bottom:10px}
+.box h2{font-size:clamp(28px,6vw,38px);margin:0;line-height:1.05;letter-spacing:.01em}
+.box .sub{margin-top:4px}
+.wprog{list-style:none;margin:4px 0 6px;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.wprog li{border-top:6px solid var(--pl);padding-top:6px;font-size:13px;line-height:1.2;color:var(--mut)}
+.wprog li.d{border-color:var(--ln);color:var(--ink)}
+.wprog li.c{border-color:var(--ln);color:var(--ink);font-weight:800}
+.stepn{font-size:14px;color:var(--mut);margin-top:14px}
+.steph{font-size:26px;font-weight:800;line-height:1.15;margin:2px 0 10px}
+.carc{background:var(--pl2);border-radius:8px;padding:10px 14px;margin-top:8px;font-size:15px}
+.carc .w{color:var(--bad);font-weight:700;margin-top:4px}
+.carc .i{margin-top:4px}
+.filebtn,.scan{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border:2px solid var(--ln);border-radius:6px;font-weight:700;color:var(--ink);font-size:15px;cursor:pointer;position:relative;flex:none;white-space:nowrap;text-align:center}
+.filebtn input,.scan input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+.filebtn:focus-within,.scan:focus-within{outline:3px solid var(--ink);outline-offset:2px}
+.filebtn.pri,.scan.pri{background:var(--ln);color:var(--bg)}
+.scan.big{width:100%;min-height:64px;font-size:19px;margin:6px 0 4px}
+.fr{display:flex;gap:8px;align-items:center}
+.fs{display:grid;gap:4px}
+.fs>label{display:block}
+.sst{display:block;font-size:14px;color:var(--mut);margin-top:2px}
+.sst:empty{display:none}
+.sst.w{color:var(--bad);font-weight:700}
+.talon{max-width:100%;max-height:200px;border-radius:6px;border:1.5px solid var(--pl);display:block;margin-top:8px}
+.tankh{background:var(--pl2);border-radius:6px;padding:8px 12px;margin:0 0 10px;font-size:15px}
+.choice{display:grid;gap:12px}
+.choice button{display:grid;gap:4px;justify-items:start;text-align:start;padding:18px 18px;min-height:96px;border-radius:12px;font-weight:500}
+.choice b{font-size:22px;font-weight:800;line-height:1.15}
+.choice small{font-size:15px;color:var(--mut)}
+.choice button[aria-pressed=true]{background:var(--ln);color:var(--bg)}
+.choice button[aria-pressed=true] small{color:var(--bg)}
+.chk{list-style:none;margin:0;padding:0;counter-reset:c}
+.chk>li{border:2px solid var(--pl);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.chk>li.d{border-color:var(--ok)}
+.ck{display:flex;gap:12px;align-items:flex-start;color:var(--ink);font-size:17px;cursor:pointer;line-height:1.3}
+.ck b{font-weight:800}
+.ck small{display:block;color:var(--mut);font-size:14px;margin-top:2px;font-weight:500}
+.ck input:disabled{opacity:1}
+.subf{margin-top:12px;display:grid;gap:12px}
+.oldv{display:grid;gap:2px}
+.oldv span{font-size:14px;color:var(--mut)}
+.oldv b{font-size:17px;overflow-wrap:anywhere}
+.radio{display:grid;gap:8px}
+.radio label{display:flex;gap:10px;align-items:center;border:2px solid var(--pl);border-radius:8px;padding:10px 12px;min-height:52px;color:var(--ink);font-size:16px;font-weight:700;cursor:pointer}
+.radio label:has(input:checked){border-color:var(--ln);background:var(--pl2)}
+.light{display:flex;gap:16px;align-items:center;border:2px solid var(--pl);border-radius:12px;padding:16px;margin:4px 0 12px}
+.light i{width:58px;height:58px;border-radius:50%;background:var(--pl);flex:none;border:4px solid var(--mut)}
+.light b{display:block;font-size:22px;font-weight:800;line-height:1.15}
+.light small{display:block;color:var(--mut);font-size:15px;margin-top:4px}
+.light.on{border-color:var(--ok);background:var(--okbg)}
+.light.on i{background:var(--ok);border-color:var(--ok);animation:pulse 1.5s ease-out infinite}
+.light.on b{color:var(--ok)}
+.light.wait{border-color:var(--wait);background:var(--waitbg)}
+.light.wait i{background:var(--wait);border-color:var(--wait)}
+.light.wait b{color:var(--wait)}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--ok) 65%,transparent)}75%{box-shadow:0 0 0 20px color-mix(in srgb,var(--ok) 0%,transparent)}100%{box-shadow:0 0 0 0 transparent}}
+.ltacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px}
+.ph{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-top:10px}
+.ph figure{margin:0;position:relative;border:1.5px solid var(--pl);border-radius:6px;overflow:hidden;background:var(--pl2)}
+.ph img{display:block;width:100%;height:100px;object-fit:cover}
+.ph figcaption{font-size:13px;padding:4px 6px}
+.ph .acts{padding:0 6px 6px;gap:4px}
+.ph .acts button{min-height:36px;padding:0 8px;font-size:13px;border-width:1.5px}
+.warn{color:var(--bad);font-weight:700;font-size:15px;margin-top:10px}
+.warn:empty{display:none}
+.sticky{position:sticky;bottom:0;background:var(--bg);padding:12px 0 max(12px,env(safe-area-inset-bottom,0px));margin-top:auto;border-top:2px solid var(--ln);display:flex;gap:8px;flex-wrap:wrap;z-index:2}
+.spacer{height:18px}
+.sticky .go{flex:1 1 220px}
+.okb{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.cfix{margin-top:26px;border-top:1px solid var(--pl);padding-top:6px}
+.cfix summary{cursor:pointer;font-weight:700;padding:8px 0;color:var(--mut)}
+.log{list-style:none;padding:0;margin:0;font-size:14px}
+.log li{padding:5px 0;border-bottom:1px dashed var(--pl)}
+.log time{color:var(--mut);margin-inline-end:8px}
+.danger{margin-top:20px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.danger .bad{background:var(--bad);border-color:var(--bad);color:#fff}
+.prev{font-size:14px;margin-top:10px}
+.prev td,.prev th{padding:6px}
+.prev tr{cursor:default}
+.isum{font-weight:700;margin-top:12px}
+.toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ln);color:var(--bg);padding:8px 10px 8px 16px;border-radius:8px;display:flex;gap:12px;align-items:center;z-index:40;max-width:calc(100% - 32px);box-shadow:0 6px 24px rgb(0 0 0/.25)}
+.toast button{border-color:var(--bg);color:var(--bg);flex:none}
+.toast.w{background:var(--bad);color:#fff}
+body.pane .toast{bottom:92px}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--pl)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.lg-out{min-height:30px;padding:0 10px;border:1.5px solid var(--mut);border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band top">
+ <div class="wrap">
+  <p class="eyebrow">Трансфер на GPS проследяването · Teltonika</p>
+  <h1 id="h1">РЕДСПОТ → LocTracker</h1>
+  <p class="sub"><span id="h-n">Зарежда…</span> · <span id="sync">Свързва се…</span> · <button type="button" class="lg-out" data-logout>Изход</button></p>
+ </div>
+</header>
+
+<section class="band hero">
+ <div class="wrap">
+  <div class="cnts" id="cnts"></div>
+  <div class="bar" role="img" id="bar" aria-label="Напредък"><i id="bar-ok"></i><i id="bar-w"></i><i id="bar-p"></i></div>
+  <p class="barl" id="barl"></p>
+ </div>
+</section>
+
+<section class="band" id="listb">
+ <div class="wrap">
+  <h2>Избери кола</h2>
+  <div class="find">
+   <input id="q" type="search" placeholder="Номер на колата, напр. CB1234AB" autocomplete="off" aria-label="Търси кола по номер">
+   <span class="scan pri">Снимай номера<input type="file" accept="image/*" capture="environment" id="pf" aria-label="Снимай номера на колата"></span>
+  </div>
+  <span class="sst" id="q-st"></span>
+  <ul class="cars" id="list"></ul>
+  <div class="empty" id="empty" hidden>
+   <p class="et" id="emp-t"></p>
+   <p class="mut" id="emp-d"></p>
+   <div class="acts" id="emp-a"></div>
+  </div>
+  <p class="count" id="cnt"></p>
+ </div>
+</section>
+
+<section class="band low" id="ltb">
+ <div class="wrap">
+  <h2>Проверка в LocTracker</h2>
+  <p id="lt-last">Още не са внасяни данни от LocTracker.</p>
+  <div class="acts" style="margin-top:12px">
+   <span class="filebtn pri">Внеси файл от LocTracker<input type="file" id="lt-file" accept=".xlsx,.xls,.csv,.txt" aria-label="Внеси файл от LocTracker"></span>
+   <span class="filebtn">Снимка на екрана от LocTracker<input type="file" id="lt-ph" accept="image/*" multiple aria-label="Снимка на екрана от LocTracker"></span>
+   <button type="button" id="lt-paste">Постави таблица</button>
+  </div>
+  <p class="note">Изтегли от LocTracker списъка с колите (Excel) или снимай екрана със списъка. Колата светва в зелено, когато се намери по номер или IMEI и има данни от последните 2 дни. Колите, завършени без потвърждение, се отбелязват сами.</p>
+  <div class="ltres" id="lt-res" hidden></div>
+ </div>
+</section>
+
+<section class="band" id="repb">
+ <div class="wrap">
+  <h2>Справка за направените автомобили</h2>
+  <p class="rsum" id="r-sum"></p>
+  <div class="g2" style="align-items:end;margin-bottom:12px">
+   <label>Покажи<select id="r-f">
+    <option value="all">Всички направени</option>
+    <option value="ok">Само работещите в LocTracker</option>
+    <option value="wait">Само чакащите потвърждение</option>
+   </select></label>
+   <label class="ck" style="min-height:44px;align-items:center"><input type="checkbox" id="r-num"> <span>С номерата на устройството и SIM картата</span></label>
+  </div>
+  <div class="scroll" id="rtw">
+   <table class="stack" id="rtbl">
+    <thead><tr><th>Кола</th><th>Автомобил</th><th>Какво е направено</th><th>Дата</th><th>LocTracker</th></tr></thead>
+    <tbody id="rtb"></tbody>
+   </table>
+  </div>
+  <p class="mut" id="r-empty" hidden></p>
+  <div class="acts" style="margin-top:14px">
+   <button type="button" class="pri" id="r-dl">Изтегли справката</button>
+   <button type="button" id="r-copy">Копирай за Viber</button>
+   <button type="button" id="r-csv">Изтегли за Excel</button>
+  </div>
+  <p class="note">Справката е отделен файл само с направените коли. Отваря се на всеки телефон и компютър без вход — прати я по Viber или имейл. Номерата на устройство и SIM влизат в нея само ако сложиш отметката.</p>
+  <p class="note">Отделна страница с напредъка: <a href="/spravka">Напредък по прехвърлянето</a>. Показва данните към момента на отваряне.</p>
+ </div>
+</section>
+
+<section class="band more">
+ <div class="wrap">
+  <details id="d-arch">
+   <summary>Архив на работите <small id="a-n"></small></summary>
+   <div class="in">
+    <div class="g2" style="margin-bottom:10px">
+     <label>Търси в архива<input id="aq" type="search" placeholder="Номер, IMEI, SIM, техник" autocomplete="off"></label>
+     <label>Покажи<select id="aflt">
+      <option value="all">Всички работи</option>
+      <option value="sim">Смяна на SIM карта</option>
+      <option value="dev">Ново устройство</option>
+      <option value="wait">Чакат потвърждение</option>
+      <option value="unsent">Неизпратени към поддръжката</option>
+     </select></label>
+    </div>
+    <div class="scroll" id="atw">
+     <table class="stack" id="atbl">
+      <thead><tr><th>Дата</th><th>Кола</th><th>Какво</th><th>Старо → ново</th><th>LocTracker</th><th>Поддръжка</th></tr></thead>
+      <tbody id="atb"></tbody>
+     </table>
+    </div>
+    <p class="mut" id="a-empty" hidden>Още няма завършени работи.</p>
+    <p class="count"><span id="acnt"></span> <button type="button" class="lnk2" id="amore" hidden>Покажи още</button></p>
+   </div>
+  </details>
+  <details>
+   <summary>Списъци и таблица <small id="l-n"></small></summary>
+   <div class="in">
+    <div class="acts">
+     <button type="button" id="imp-cars">Внеси списък с коли</button>
+     <button type="button" id="imp-tanks">Внеси списък с резервоари</button>
+     <button type="button" id="csv">Изтегли таблицата (CSV)</button>
+     <button type="button" id="copy">Копирай таблицата</button>
+    </div>
+    <p class="note" id="l-tanks"></p>
+   </div>
+  </details>
+  <details>
+   <summary>Настройки и SMS команда</summary>
+   <div class="in">
+    <fieldset id="setf">
+     <div class="g2">
+      <label>Стара фирма<input id="s-from" autocomplete="off"></label>
+      <label>Нова система<input id="s-to" autocomplete="off"></label>
+      <label>Адрес на сървъра (от LocTracker)<input id="s-dom" autocomplete="off" placeholder="адрес или IP"></label>
+      <label>Порт<input id="s-port" inputmode="numeric" autocomplete="off"></label>
+      <label>Протокол<select id="s-proto"><option>TCP</option><option>UDP</option></select></label>
+     </div>
+    </fieldset>
+    <label style="margin-top:12px">Моето име (пази се само на това устройство)<input id="s-tech" autocomplete="name"></label>
+    <h3>SMS за пренастройка на Teltonika</h3>
+    <div class="g2">
+     <label>SMS логин (ако има)<input id="sms-l" autocomplete="off"></label>
+     <label>SMS парола (ако има)<input id="sms-p" autocomplete="off"></label>
+    </div>
+    <pre class="mono" id="sms"></pre>
+    <button type="button" id="sms-c">Копирай командата</button>
+    <p class="note">За FMB, FMC и FMM: параметри 2004 (адрес), 2005 (порт), 2006 (протокол). Без логин и парола командата започва с два интервала. Логинът и паролата не се записват.</p>
+   </div>
+  </details>
+ </div>
+</section>
+
+<!-- wizard -->
+<div class="ed" id="wz" hidden role="dialog" aria-modal="true" aria-labelledby="w-h">
+ <div class="box" id="w-box">
+  <header>
+   <div><h2 id="w-h">Кола</h2><p class="sub" id="w-sub"></p></div>
+   <button type="button" id="w-x">Затвори</button>
+  </header>
+  <ol class="wprog" id="w-prog" aria-label="Стъпки"></ol>
+  <div class="carc" id="w-car"></div>
+  <p class="stepn" id="w-n"></p>
+  <p class="steph" id="w-sh"></p>
+
+  <section id="ws1">
+   <p class="mut">Снимай талона — марката, моделът и годината се попълват сами. Провери ги.</p>
+   <span class="scan pri big">Снимай талона<input type="file" accept="image/*" capture="environment" id="w-tf" aria-label="Снимай талона"></span>
+   <span class="sst" id="w-tst"></span>
+   <img id="w-talon" class="talon" alt="Талон на колата" hidden>
+   <div class="g3" style="margin-top:12px">
+    <label>Марка<input id="w-make" autocomplete="off"></label>
+    <label>Модел<input id="w-vmodel" autocomplete="off"></label>
+    <label>Година<input id="w-year" inputmode="numeric" autocomplete="off"></label>
+   </div>
+   <label style="margin-top:12px">VIN (от талона)<input id="w-vin" autocomplete="off" style="text-transform:uppercase"></label>
+   <h3>Резервоар</h3>
+   <p class="tankh" id="w-tank" hidden></p>
+   <div class="g2">
+    <label>Резервоар 1, литри<input id="w-t1" inputmode="decimal" autocomplete="off"></label>
+    <label>Резервоар 2, литри (ако има)<input id="w-t2" inputmode="decimal" autocomplete="off"></label>
+   </div>
+  </section>
+
+  <section id="ws2">
+   <div class="choice">
+    <button type="button" data-type="sim"><b>Смяна на SIM карта</b><small>Рестарт на конфигурацията, прехвърляне във FOTA и нова SIM карта</small></button>
+    <button type="button" data-type="dev"><b>Ново устройство</b><small>Сканираш QR кода на новото устройство</small></button>
+   </div>
+  </section>
+
+  <section id="ws3s">
+   <ol class="chk">
+    <li id="li-cfg">
+     <label class="ck"><input type="checkbox" id="w-cfg"><span><b>1. Конфигурацията е рестартирана</b><small>Устройството е насочено към сървъра на <span class="tname">LocTracker</span></small></span></label>
+     <button type="button" class="lnk2" id="w-sms" style="margin-top:6px">Копирай SMS командата</button>
+    </li>
+    <li id="li-fota">
+     <label class="ck"><input type="checkbox" id="w-fota"><span><b>2. Прехвърлено във FOTA</b><small>Устройството е във FOTA на <span class="tname">LocTracker</span></small></span></label>
+    </li>
+    <li id="li-sim">
+     <label class="ck"><input type="checkbox" id="w-simok" disabled><span><b>3. Сменена с нова SIM карта</b><small>Сканирай баркода на новата SIM — отметката се слага сама</small></span></label>
+     <div class="subf">
+      <div class="oldv"><span>Стара SIM (от списъка)</span><b id="w-osim">—</b></div>
+      <div class="fs"><label for="w-nsim">Нова SIM</label><div class="fr"><input id="w-nsim" inputmode="numeric" autocomplete="off"><span class="scan pri">Сканирай<input type="file" accept="image/*" capture="environment" data-scan="w-nsim" data-kind="sim" aria-label="Сканирай новата SIM"></span></div><span class="sst" id="ss-w-nsim"></span></div>
+      <div class="fs"><label for="w-dimei">Поставена в устройство (IMEI)</label><div class="fr"><input id="w-dimei" inputmode="numeric" autocomplete="off"><span class="scan">Сканирай<input type="file" accept="image/*" capture="environment" data-scan="w-dimei" data-kind="imei" aria-label="Сканирай устройството"></span></div><span class="sst" id="ss-w-dimei"></span></div>
+     </div>
+    </li>
+   </ol>
+  </section>
+
+  <section id="ws3d">
+   <div class="oldv"><span>Старо устройство (от списъка)</span><b id="w-odev">—</b></div>
+   <div class="fs" style="margin-top:12px"><label for="w-nimei">Ново устройство — IMEI</label><div class="fr"><input id="w-nimei" inputmode="numeric" autocomplete="off"><span class="scan pri">Сканирай QR<input type="file" accept="image/*" capture="environment" data-scan="w-nimei" data-kind="imei" aria-label="Сканирай QR кода на новото устройство"></span></div><span class="sst" id="ss-w-nimei"></span></div>
+   <label style="margin-top:12px">Модел на новото устройство<input id="w-nmodel" list="models" autocomplete="off"></label>
+   <h3>SIM карта в новото устройство</h3>
+   <div class="radio" role="radiogroup" aria-label="SIM карта в новото устройство">
+    <label><input type="radio" name="simm" value="same" id="w-sm1"> <span id="w-sm1t">Същата SIM карта</span></label>
+    <label><input type="radio" name="simm" value="new" id="w-sm2"> Нова SIM карта</label>
+   </div>
+   <div class="fs" id="w-dsimbox" style="margin-top:12px" hidden><label for="w-dnsim">Нова SIM</label><div class="fr"><input id="w-dnsim" inputmode="numeric" autocomplete="off"><span class="scan pri">Сканирай<input type="file" accept="image/*" capture="environment" data-scan="w-dnsim" data-kind="sim" aria-label="Сканирай новата SIM"></span></div><span class="sst" id="ss-w-dnsim"></span></div>
+  </section>
+
+  <section id="ws4">
+   <div id="w-ltbox"></div>
+   <label style="margin-top:14px">Бележка към работата<textarea id="w-notes" rows="2"></textarea></label>
+   <label style="margin-top:12px">Техник<input id="w-tech" list="techs" autocomplete="name"></label>
+   <h3>Снимки към работата</h3>
+   <span class="filebtn">Добави снимка<input type="file" accept="image/*" multiple id="w-xf" aria-label="Добави снимки"></span>
+   <span class="sst" id="w-phst"></span>
+   <div class="ph" id="w-ph"></div>
+  </section>
+
+  <section id="ws5">
+   <div id="d-ltbox"></div>
+   <p class="mut" style="margin-top:6px">Съобщение за поддръжката — копирай го и го постави във Viber.</p>
+   <pre class="mono" id="d-msg"></pre>
+   <div class="acts">
+    <button type="button" class="pri go" id="d-copy" style="flex:1 1 220px">Копирай за Viber</button>
+    <button type="button" id="d-pack">Изтегли пакета</button>
+   </div>
+   <label class="ck" style="margin-top:14px"><input type="checkbox" id="d-sent"> <span>Изпратено към поддръжката <small id="d-sentd"></small></span></label>
+   <div class="ph" id="d-ph"></div>
+   <p class="mut" id="d-none" hidden>За тази кола още няма записана работа.</p>
+   <button type="button" id="d-new" style="margin-top:18px">Нова смяна по тази кола</button>
+  </section>
+
+  <p class="warn" id="w-warn"></p>
+
+  <details class="cfix" id="w-fix">
+   <summary>Данни за колата и история</summary>
+   <div class="g2">
+    <label>Рег. номер<input id="f-plate" autocomplete="off" style="text-transform:uppercase"></label>
+    <label>IMEI<input id="f-imei" inputmode="numeric" autocomplete="off"></label>
+    <label>Модел на устройството<input id="f-model" list="models" autocomplete="off"></label>
+    <label>SIM карта<input id="f-sim" autocomplete="off"></label>
+   </div>
+   <label style="margin-top:12px">Проблем<textarea id="f-prob" rows="2" placeholder="Напр. не отговаря на SMS, колата е в чужбина"></textarea></label>
+   <label style="margin-top:12px">Бележки<textarea id="f-notes" rows="2"></textarea></label>
+   <h3>История</h3>
+   <ul class="log" id="f-log"></ul>
+   <div class="danger">
+    <button type="button" id="w-cancel">Откажи започнатата работа</button>
+    <span id="w-cancq" hidden>Да изтрия ли започнатото? <button type="button" class="bad" id="w-cancy">Да</button> <button type="button" id="w-cancn">Не</button></span>
+    <button type="button" id="f-del">Изтрий колата</button>
+    <span id="f-delq" hidden>Сигурен ли си? <button type="button" class="bad" id="f-dely">Да, изтрий</button> <button type="button" id="f-deln">Не</button></span>
+   </div>
+  </details>
+  <div class="spacer"></div>
+  <div class="sticky" id="w-nav">
+   <button type="button" id="w-back">Назад</button>
+   <button type="button" class="pri go" id="w-next">Напред</button>
+  </div>
+ </div>
+</div>
+
+<!-- job view (archive) -->
+<div class="ed" id="jv" hidden role="dialog" aria-modal="true" aria-labelledby="v-h">
+ <div class="box">
+  <header><div><h2 id="v-h">Работа</h2><p class="sub" id="v-sub"></p></div><button type="button" id="v-x">Затвори</button></header>
+  <p class="mut">Съобщение за поддръжката — копирай го и го постави във Viber. Снимките изпрати отделно.</p>
+  <pre class="mono" id="v-msg"></pre>
+  <div class="acts">
+   <button type="button" class="pri go" id="v-copy" style="flex:1 1 220px">Копирай за Viber</button>
+   <button type="button" id="v-pack">Изтегли пакета</button>
+  </div>
+  <label class="ck" style="margin-top:14px"><input type="checkbox" id="v-sent"> <span>Изпратено към поддръжката <small id="v-sentd"></small></span></label>
+  <h3>Снимки</h3>
+  <div class="ph" id="v-ph"></div>
+  <p class="mut" id="v-noph" hidden>Без снимки.</p>
+  <div class="danger" style="margin-bottom:40px">
+   <button type="button" id="v-car">Отвори колата</button>
+   <button type="button" id="v-del">Изтрий от архива</button>
+   <span id="v-delq" hidden>Сигурен ли си? <button type="button" class="bad" id="v-dely">Да, изтрий</button> <button type="button" id="v-deln">Не</button></span>
+  </div>
+ </div>
+</div>
+
+<!-- import -->
+<div class="ed" id="imp" hidden role="dialog" aria-modal="true" aria-labelledby="i-h">
+ <div class="box">
+  <header><h2 id="i-h">Внеси</h2><button type="button" id="i-x">Затвори</button></header>
+  <p id="i-p"></p>
+  <p style="margin:12px 0"><span class="filebtn">Избери файл<input type="file" id="i-file" accept=".xlsx,.xls,.csv,.txt"></span> <span id="i-fn" class="mut"></span></p>
+  <textarea id="i-txt" rows="5" aria-label="Постави от Excel"></textarea>
+  <h3>Коя колона какво е</h3>
+  <label class="ck" style="margin-bottom:10px"><input type="checkbox" id="i-head"> Първият ред е заглавие</label>
+  <div class="g2" id="i-map"></div>
+  <p class="isum" id="i-sum"></p>
+  <div class="scroll"><table class="prev" id="i-prev"></table></div>
+  <button type="button" class="pri go" id="i-go" style="margin:14px 0 40px;width:100%">Внеси</button>
+ </div>
+</div>
+
+<div class="toast" id="toast" hidden role="status"><span id="t-msg"></span><button type="button" id="t-undo" hidden>Отмени</button></div>
+
+<datalist id="models"></datalist>
+<datalist id="techs"></datalist>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CID=Math.random().toString(36).slice(2,10);
+const LK='gps.prehod.v2',PK='gps.prehod.prefs.v1';
+const SET_P='meta/settings';
+const DEF_SET={from:'РЕДСПОТ',to:'LocTracker',dom:'',port:'',proto:'TCP',ltAt:0,ltN:0,ltM:0,ltOk:0,ltSrc:''};
+const FRESH=48*3600e3;
+const PHK={plate:'Номер',talon:'Талон',sim:'SIM',imei:'Устройство',ph:'Снимка'};
+const TYP={sim:'Смяна на SIM карта',dev:'Ново устройство'};
+const STL={ok:'Работи',seen:'Вижда се в LocTracker',wait:'Чака потвърждение',prog:'В процес',new:'Не е започната'};
+const MODELS=['FMB920','FMB910','FMB900','FMB001','FMB003','FMB010','FMB020','FMB110','FMB120','FMB122','FMB125','FMB130','FMB140','FMB150','FMB202','FMB204','FMB630','FMB640','FMC001','FMC003','FMC125','FMC130','FMC150','FMC230','FMC234','FMC640','FMC650','FMC880','FMC920','FMM130','FMM640','FMM920'];
+const LAT={'А':'A','В':'B','Е':'E','К':'K','М':'M','Н':'H','О':'O','Р':'P','С':'C','Т':'T','У':'Y','Х':'X'};
+const pkey=s=>String(s||'').toUpperCase().replace(/[\s.\-]/g,'').replace(/[АВЕКМНОРСТУХ]/g,c=>LAT[c]);
+function extractPlate(s){const t=String(s||'').toUpperCase().replace(/[АВЕКМНОРСТУХ]/g,c=>LAT[c]);const m=t.match(/(^|[^A-Z0-9])([ABEKMHOPCTYX]{1,2})[\s-]?(\d{4})[\s-]?([ABEKMHOPCTYX]{2})(?![A-Z0-9])/);return m?m[2]+m[3]+m[4]:''}
+const pad2=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())};
+const isD=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s);
+const isAid=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{8,64}$/.test(s);
+const bgDate=s=>isD(s)?s.split('-').reverse().join('.'):'';
+const hm=t=>{const d=new Date(t);return pad2(d.getHours())+':'+pad2(d.getMinutes())};
+const stamp=t=>{if(!t)return'';const d=new Date(t),n=new Date();return d.toDateString()===n.toDateString()?'днес '+hm(t):pad2(d.getDate())+'.'+pad2(d.getMonth()+1)+(d.getFullYear()!==n.getFullYear()?'.'+d.getFullYear():'')+' '+hm(t)};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const nid=()=>'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const clone=o=>o==null?null:JSON.parse(JSON.stringify(o));
+const plural=(n,a,b)=>n+' '+(n===1?a:b);
+const digits=s=>String(s||'').replace(/\s/g,'');
+const blobUrl=id=>'/_blob/'+id;
+
+let prefs={};try{prefs=JSON.parse(localStorage.getItem(PK)||'{}')||{}}catch(e){}
+const savePrefs=()=>{try{localStorage.setItem(PK,JSON.stringify(prefs))}catch(e){}};
+
+const S={db:null,mode:'loading',cars:new Map(),jobs:new Map(),tanks:new Map(),set:{...DEF_SET},open:null,wjob:null,vopen:null,q:'',f:'all',aq:'',af:'all',alim:100,undo:[],timers:{},saving:{},again:{},pend:new Set(),dl:null,assets:null,sample:null,simg:false,ro:false,loaded:{cars:0,jobs:0,tanks:0,set:0},imp:{mode:'cars',rows:[],head:false,m:{},file:''},want:null,okTimer:0,up:[]};
+
+const F=()=>S.set.from||'старата фирма';
+const T=()=>S.set.to||'LocTracker';
+const live=()=>[...S.cars.values()];
+const vehText=x=>[[x.make,x.vmodel].filter(Boolean).join(' '),x.year&&x.year+' г.'].filter(Boolean).join(', ');
+const devText=(model,imei)=>[model,imei&&'IMEI '+imei].filter(Boolean).join(' · ');
+function stOf(c){if(c.wz)return'prog';if(c.ltok)return c.fin?'ok':'seen';if(c.fin)return'wait';return'new'}
+const tankOf=c=>c?S.tanks.get('p-'+pkey(c.plate))||null:null;
+
+/* ---------- data shape ---------- */
+const str=v=>typeof v==='string'?v.slice(0,2000):typeof v==='number'?String(v):'';
+const s80=v=>str(v).slice(0,80);
+const num=v=>Number(v)||0;
+const cleanPh=a=>(Array.isArray(a)?a:[]).filter(p=>p&&isAid(p.id)).slice(0,40).map(p=>({id:p.id,k:PHK[p.k]?p.k:'ph'}));
+function cleanWz(d){
+ if(!d||typeof d!=='object')return null;
+ const pv=d.pv&&typeof d.pv==='object'?{fin:isD(d.pv.fin)?d.pv.fin:'',finAt:num(d.pv.finAt),ltok:num(d.pv.ltok),conf:num(d.pv.conf)}:null;
+ return{type:d.type==='sim'||d.type==='dev'?d.type:'',step:Math.min(4,Math.max(1,Math.round(num(d.step))||1)),at:num(d.at),cfg:num(d.cfg),fota:num(d.fota),nsim:s80(d.nsim),dimei:s80(d.dimei),nimei:s80(d.nimei),nmodel:s80(d.nmodel),simm:d.simm==='new'?'new':'same',notes:str(d.notes),tech:s80(d.tech),photos:cleanPh(d.photos),pv};
+}
+function cleanLt(d){if(!d||typeof d!=='object')return null;return{at:num(d.at),ok:!!d.ok,when:num(d.when),last:s80(d.last),src:s80(d.src),imei:s80(d.imei)}}
+function cleanCar(d,id){
+ d=d||{};
+ const log=Array.isArray(d.log)?d.log.filter(x=>x&&typeof x.m==='string').slice(-80).map(x=>({t:num(x.t),m:x.m.slice(0,300)})):[];
+ return{id,plate:s80(d.plate),imei:s80(d.imei),model:s80(d.model),sim:s80(d.sim),make:s80(d.make),vmodel:s80(d.vmodel),year:s80(d.year),vin:s80(d.vin),t1:s80(d.t1),t2:s80(d.t2),talon:isAid(d.talon)?d.talon:'',prob:str(d.prob),notes:str(d.notes),wz:cleanWz(d.wz),fin:isD(d.fin)?d.fin:'',finAt:num(d.finAt),ltok:num(d.ltok),conf:num(d.conf),lt:cleanLt(d.lt),log,created:num(d.created),updated:num(d.updated),rev:num(d.rev),cid:str(d.cid)};
+}
+function cleanJob(d,id){
+ d=d||{};const o=d.old||{},n=d.nw||{},v=d.veh||{};
+ const tri=x=>({imei:s80(x.imei),model:s80(x.model),sim:s80(x.sim)});
+ return{id,car:s80(d.car),plate:s80(d.plate),date:isD(d.date)?d.date:'',at:num(d.at),tech:s80(d.tech),type:d.type==='dev'?'dev':'sim',old:tri(o),nw:tri(n),veh:{make:s80(v.make),vmodel:s80(v.vmodel),year:s80(v.year),vin:s80(v.vin),t1:s80(v.t1),t2:s80(v.t2)},cfg:num(d.cfg),fota:num(d.fota),simm:d.simm==='new'?'new':'same',conf:num(d.conf),ltlast:s80(d.ltlast),photos:cleanPh(d.photos),notes:str(d.notes),sent:isD(d.sent)?d.sent:'',updated:num(d.updated),rev:num(d.rev),cid:str(d.cid)};
+}
+function cleanTank(d,id){d=d||{};return{id,plate:s80(d.plate),make:s80(d.make),t1:s80(d.t1),t2:s80(d.t2),el:!!d.el,note:str(d.note).slice(0,300),updated:num(d.updated),rev:num(d.rev),cid:str(d.cid)}}
+function cleanSet(d){d=d||{};return{from:s80(d.from),to:s80(d.to),dom:str(d.dom).slice(0,120),port:str(d.port).slice(0,10),proto:d.proto==='UDP'?'UDP':'TCP',ltAt:num(d.ltAt),ltN:num(d.ltN),ltM:num(d.ltM),ltOk:num(d.ltOk),ltSrc:s80(d.ltSrc),updated:num(d.updated),rev:num(d.rev),cid:str(d.cid)}}
+const newCar=o=>Object.assign(cleanCar({},nid()),{created:Date.now()},o||{});
+const body=o=>{const b=clone(o);delete b.id;return b};
+const MAPS={cars:()=>S.cars,jobs:()=>S.jobs,tanks:()=>S.tanks};
+const objAt=p=>{if(p===SET_P)return S.set;const[c,id]=p.split('/');return MAPS[c]?MAPS[c]().get(id):null};
+const mapOf=p=>MAPS[p.split('/')[0]]();
+function addLog(c,m){c.log.push({t:Date.now(),m});if(c.log.length>80)c.log.splice(0,c.log.length-80)}
+
+/* ---------- saving ---------- */
+let act=0;const waitq=[];
+const slot=()=>act<4?(act++,Promise.resolve()):new Promise(r=>waitq.push(r));
+const free=()=>{const r=waitq.shift();if(r)r();else act--};
+async function retry(fn){for(let i=0;;i++){try{return await fn()}catch(e){const k=e&&e.code;if(i<3&&(k==='unavailable'||k==='resource_exhausted')){await sleep(700*(i+1)+Math.random()*900);continue}throw e}}}
+const busyN=()=>Object.keys(S.timers).length+Object.keys(S.saving).length;
+function setSync(t,w){const e=$('sync');e.textContent=t;e.className=w?'w':''}
+function idle(){if(S.mode!=='db'||S.ro)return;const n=busyN();setSync(n>3?'Записва… остават '+n:n?'Записва…':'Всичко е записано')}
+function fail(e){
+ const k=e&&e.code;
+ if(k==='invalid_argument'){S.ro=true;setSync('Само за преглед',1);toast('Нямаш право да променяш данните. Помоли собственика да те добави като сътрудник.',0,1)}
+ else if(k==='quota_exceeded'){setSync('Базата е пълна',1);toast('Базата е пълна — изтрий ненужни записи.',0,1)}
+ else setSync('Грешка при запис — опитай пак',1);
+}
+const allLoaded=()=>S.loaded.cars&&S.loaded.jobs&&S.loaded.tanks&&S.loaded.set;
+function saveLocal(){try{localStorage.setItem(LK,JSON.stringify({cars:live(),jobs:[...S.jobs.values()],tanks:[...S.tanks.values()],set:S.set}));setSync('Записано само в този браузър',1)}catch(e){setSync('Браузърът не позволи запис',1)}}
+function persist(p,now){
+ const o=objAt(p);if(!o)return;
+ o.updated=Date.now();o.rev=(o.rev||0)+1;o.cid=CID;
+ if(S.mode==='local'){saveLocal();return}
+ if(S.ro){setSync('Само за преглед — промените не се записват',1);return}
+ if(S.mode==='loading'||!allLoaded()){S.pend.add(p);setSync('Чака връзка…');return}
+ clearTimeout(S.timers[p]);
+ S.timers[p]=setTimeout(()=>flush(p),now?0:700);
+ idle();
+}
+async function flush(p){
+ delete S.timers[p];
+ if(S.saving[p]){S.again[p]=1;return}
+ const o=objAt(p);if(!o){idle();return}
+ S.saving[p]=1;
+ await slot();
+ try{const b=body(o);await retry(()=>S.db.doc(p).set(b))}
+ catch(e){fail(e)}
+ finally{free();delete S.saving[p];if(S.again[p]){delete S.again[p];flush(p)}else idle()}
+}
+async function drop(p){
+ clearTimeout(S.timers[p]);delete S.timers[p];delete S.again[p];S.pend.delete(p);
+ if(S.mode==='local'){saveLocal();return true}
+ if(S.mode!=='db')return false;
+ while(S.saving[p])await sleep(120);
+ S.saving[p]=1;await slot();
+ try{await retry(()=>S.db.doc(p).delete());return true}
+ catch(e){fail(e);return false}
+ finally{free();delete S.saving[p];idle()}
+}
+async function delObj(p){
+ const m=mapOf(p),id=p.split('/')[1],o=m.get(id);if(!o)return;
+ m.delete(id);schedule();
+ const ok=await drop(p);
+ if(!ok&&!m.has(id)){m.set(id,o);schedule()}
+}
+
+/* ---------- loading ---------- */
+function startLocal(){
+ S.mode='local';
+ try{const d=JSON.parse(localStorage.getItem(LK)||'{}')||{};
+  (d.cars||[]).forEach(x=>{if(x&&x.id&&!S.cars.has(x.id))S.cars.set(x.id,cleanCar(x,x.id))});
+  (d.jobs||[]).forEach(x=>{if(x&&x.id)S.jobs.set(x.id,cleanJob(x,x.id))});
+  (d.tanks||[]).forEach(x=>{if(x&&x.id)S.tanks.set(x.id,cleanTank(x,x.id))});
+  if(d.set)S.set=cleanSet(d.set);
+ }catch(e){}
+ S.loaded={cars:1,jobs:1,tanks:1,set:1};
+ if(S.pend.size){saveLocal();S.pend.clear()}
+ setSync('Само в този браузър — споделената база не е достъпна',1);
+ afterLoad();
+}
+function startDb(db){
+ S.db=db;S.mode='db';setSync('Зарежда…');
+ S.okTimer=setTimeout(()=>{if(!allLoaded())setSync('Базата не отговаря още — данните може да не са актуални',1)},10000);
+ let first=true;
+ const persistNow=p=>{if(objAt(p)){clearTimeout(S.timers[p]);S.timers[p]=setTimeout(()=>flush(p),0)}};
+ const ready=()=>{if(allLoaded()){clearTimeout(S.okTimer);for(const p of S.pend)persistNow(p);S.pend.clear();idle();if(first){first=false;afterLoad()}}};
+ const onErr=e=>{clearTimeout(S.okTimer);setSync(e&&e.code==='revoked'?'Връзката с базата е прекъсната':'Данните не могат да се заредят',1);S.loaded={cars:1,jobs:1,tanks:1,set:1};if(first){first=false;afterLoad()}schedule()};
+ const onCol=(name,map,clean)=>snap=>{
+  let gone=false;
+  for(const ch of snap.docChanges()){
+   const id=ch.doc.id,p=name+'/'+id;
+   if(S.timers[p]||S.saving[p]||S.pend.has(p))continue;
+   if(ch.type==='removed'){if(map.delete(id)&&((name==='cars'&&S.open===id)||(name==='jobs'&&S.vopen===id)))gone=name;continue}
+   const d=ch.doc.data();if(!d)continue;
+   const mine=map.get(id);
+   if(mine&&mine.cid===CID&&(mine.rev||0)>=(Number(d.rev)||0))continue;
+   map.set(id,clean(d,id));
+  }
+  if(!snap.metadata.fromCache)S.loaded[name]=1;
+  if(gone==='cars'){closeWz(true);toast('Тази кола беше изтрита от друго устройство.',0,1)}
+  if(gone==='jobs'){closeJv(true);toast('Тази работа беше изтрита от друго устройство.',0,1)}
+  ready();schedule();
+ };
+ db.collection('cars').onSnapshot(onCol('cars',S.cars,cleanCar),onErr);
+ db.collection('jobs').onSnapshot(onCol('jobs',S.jobs,cleanJob),onErr);
+ db.collection('tanks').onSnapshot(onCol('tanks',S.tanks,cleanTank),onErr);
+ db.doc(SET_P).onSnapshot(snap=>{
+  if(!(S.timers[SET_P]||S.saving[SET_P]||S.pend.has(SET_P))&&snap.exists){
+   const d=snap.data()||{};
+   if(!(S.set.cid===CID&&(S.set.rev||0)>=(Number(d.rev)||0)))S.set=cleanSet(d);
+  }
+  if(!snap.metadata.fromCache)S.loaded.set=1;
+  fillSettings();ready();schedule();
+ },onErr);
+}
+function afterLoad(){
+ fillSettings();
+ const w=S.want||{};S.want=null;
+ if(w.open&&S.cars.has(w.open))openWz(w.open);
+ if(w.vopen&&S.jobs.has(w.vopen))openJv(w.vopen);
+ if(w.imp){openImp(w.imp.mode,w.imp.text)}
+ schedule();
+}
+
+/* ---------- render: main ---------- */
+let raf=0;
+function schedule(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;renderAll()})}
+function renderAll(){renderHead();renderCounts();renderList();renderLtMain();renderRep();renderArch();renderLists();renderSms();if(S.open)fillWz();if(S.vopen)fillJv()}
+function renderHead(){
+ $('h1').textContent=F()+' → '+T();
+ const n=live().length;
+ $('h-n').textContent=S.loaded.cars||S.mode==='local'?plural(n,'кола','коли'):'Зарежда…';
+ for(const e of document.querySelectorAll('.tname'))e.textContent=T();
+ const techs=new Set([...[...S.jobs.values()].map(j=>j.tech.trim()),prefs.tech||''].filter(Boolean));
+ $('techs').innerHTML=[...techs].map(t=>`<option value="${esc(t)}">`).join('');
+}
+function counts(){const c={ok:0,seen:0,wait:0,prog:0,new:0};for(const x of live())c[stOf(x)]++;return c}
+function renderCounts(){
+ const c=counts(),n=live().length,okn=c.ok+c.seen;
+ const items=[['ok',okn,`работят в ${T()}`],['wait',c.wait,'чакат потвърждение'],['prog',c.prog,'в процес'],['new',c.new,'не са започнати']];
+ $('cnts').innerHTML=items.map(([k,v,t])=>`<button type="button" class="cnt ${k}" data-f="${k}" aria-pressed="${S.f===k}"><b>${v}</b><span>${esc(t)}</span></button>`).join('');
+ const pc=x=>n?(x/n*100)+'%':'0';
+ $('bar-ok').style.width=pc(okn);$('bar-w').style.width=pc(c.wait);$('bar-p').style.width=pc(c.prog);
+ $('bar').setAttribute('aria-label',`Работят ${okn} от ${n}`);
+ $('barl').textContent=n?`Готови ${Math.round(okn/n*100)}% · натисни число, за да видиш само тези коли`:'';
+}
+function matchQ(c,q){const qk=pkey(q),ql=q.toLowerCase();return pkey(c.plate).includes(qk)||[c.imei,c.sim,c.make,c.vmodel].some(x=>x.toLowerCase().includes(ql))}
+function listRows(){
+ const q=S.q.trim(),f=S.f;
+ const ord={prog:0,new:1,wait:2,seen:3,ok:3};
+ return live().filter(c=>{const s=stOf(c);if(f!=='all'&&!(f==='ok'?s==='ok'||s==='seen':s===f))return false;return!q||matchQ(c,q)})
+  .sort((a,b)=>(stOf(a)==='prog'?0:1)-(stOf(b)==='prog'?0:1)||pkey(a.plate).localeCompare(pkey(b.plate))||a.imei.localeCompare(b.imei));
+}
+function carLine(c){const t=tankOf(c);const mk=c.make||(t&&t.make)||'';return[[mk,c.vmodel].filter(Boolean).join(' '),c.model||'',c.wz?'стъпка '+c.wz.step+' от 4':''].filter(Boolean).join(' · ')}
+function renderList(){
+ const all=live(),rows=listRows();
+ $('list').innerHTML=rows.map(c=>{const s=stOf(c),t=tankOf(c),warn=c.prob.trim()||(t&&t.note);return`<li><button type="button" class="car" data-open="${esc(c.id)}"><span class="dot ${s}" aria-hidden="true"></span><span><b>${esc(c.plate||'без номер')}</b>${warn?' <span class="warnmark" title="Има бележка">!</span>':''}<small>${esc(carLine(c)||'—')}</small></span><span class="pill ${s}">${esc(STL[s])}</span></button></li>`}).join('');
+ const loaded=S.loaded.cars||S.mode==='local',q=S.q.trim();
+ const emp=$('empty');
+ if(!all.length){emp.hidden=false;$('emp-t').textContent=loaded?'Още няма коли в списъка':'Зарежда списъка…';$('emp-d').textContent=loaded?'Внеси списъка от Excel (рег. номер, IMEI, SIM).':'';$('emp-a').innerHTML=loaded?'<button type="button" class="pri" data-imp="cars">Внеси списък с коли</button>':''}
+ else if(!rows.length){emp.hidden=false;
+  if(q&&pkey(q).length>=4){$('emp-t').textContent=`Няма кола ${q.toUpperCase()} в списъка`;$('emp-d').textContent='Провери номера или я добави като нова.';$('emp-a').innerHTML=`<button type="button" class="pri" id="add-q">Добави ${esc(pkey(q))}</button>`}
+  else{$('emp-t').textContent='Няма коли за този избор';$('emp-d').textContent='';$('emp-a').innerHTML='<button type="button" data-f="all">Покажи всички</button>'}}
+ else emp.hidden=true;
+ const cn=$('cnt');cn.textContent=all.length&&rows.length!==all.length&&rows.length?`Показани ${rows.length} от ${all.length} · `:'';
+ if(all.length&&rows.length!==all.length&&rows.length)cn.insertAdjacentHTML('beforeend','<button type="button" class="lnk2" data-f="all" data-clr="1">покажи всички</button>');
+}
+function renderLtMain(){
+ const s=S.set;
+ $('lt-last').textContent=s.ltAt?`Последно внесени: ${stamp(s.ltAt)}${s.ltSrc?' ('+s.ltSrc+')':''} · намерени ${s.ltM} от нашите коли, от тях ${s.ltOk} със свежи данни.`:`Още не са внасяни данни от ${T()}.`;
+}
+function renderLists(){
+ const n=S.tanks.size,inCars=live().filter(c=>tankOf(c)).length;
+ $('l-n').textContent=plural(live().length,'кола','коли')+' · '+plural(n,'резервоар','резервоара');
+ $('l-tanks').textContent=n?`Списъкът с резервоари има ${plural(n,'кола','коли')}, от тях ${inCars} са в списъка с колите. Литрите се попълват сами в стъпка 1.`:'Още няма списък с резервоари.';
+}
+
+/* ---------- archive ---------- */
+function jobDiff(j){
+ if(j.type==='sim')return`SIM ${j.old.sim||'—'} → ${j.nw.sim||'—'}`;
+ return`${devText(j.old.model,j.old.imei)||'—'} → ${devText(j.nw.model,j.nw.imei)||'—'}`;
+}
+function amatch(j){
+ const f=S.af;
+ if(f==='unsent'&&j.sent)return false;
+ if(f==='wait'&&j.conf)return false;
+ if((f==='sim'||f==='dev')&&j.type!==f)return false;
+ const q=S.aq.trim();if(!q)return true;
+ const qk=pkey(q),ql=q.toLowerCase();
+ return pkey(j.plate).includes(qk)||[j.old.imei,j.nw.imei,j.old.sim,j.nw.sim,j.tech,j.notes,j.veh.make,j.veh.vmodel].some(x=>x.toLowerCase().includes(ql));
+}
+function renderArch(){
+ const all=[...S.jobs.values()],rows=all.filter(amatch).sort((a,b)=>b.at-a.at),show=rows.slice(0,S.alim);
+ $('atb').innerHTML=show.map(j=>`<tr data-jid="${esc(j.id)}"><td>${esc(bgDate(j.date))}<small>${esc(j.at?hm(j.at):'')}</small></td><td><b>${esc(j.plate||'—')}</b><small>${esc(vehText(j.veh))}</small></td><td>${esc(TYP[j.type])}</td><td>${esc(jobDiff(j))}${j.photos.length?`<small>${plural(j.photos.length,'снимка','снимки')}</small>`:''}</td><td>${j.conf?'<span class="tag ok">работи</span>':'<span class="tag wait">чака</span>'}</td><td>${j.sent?esc(bgDate(j.sent)):'<span class="tag no">не е изпратено</span>'}</td></tr>`).join('');
+ $('atw').hidden=!show.length;
+ const ae=$('a-empty');ae.hidden=!!show.length||!(S.loaded.jobs||S.mode==='local');ae.textContent=all.length?'Няма работи за този избор.':'Още няма завършени работи.';
+ const unsent=all.filter(j=>!j.sent).length;
+ $('a-n').textContent=all.length?plural(all.length,'работа','работи')+(unsent?` · неизпратени ${unsent}`:''):'';
+ $('acnt').textContent=all.length&&rows.length!==all.length?`Показани ${Math.min(rows.length,S.alim)} от ${rows.length} (общо ${all.length})`:'';
+ $('amore').hidden=rows.length<=S.alim;
+}
+function fillSettings(){
+ const map={'s-from':'from','s-to':'to','s-dom':'dom','s-port':'port','s-proto':'proto'};
+ for(const[id,k]of Object.entries(map)){const e=$(id);if(document.activeElement!==e)e.value=S.set[k]||''}
+ $('setf').disabled=!(S.loaded.set||S.mode==='local');
+ if(document.activeElement!==$('s-tech'))$('s-tech').value=prefs.tech||'';
+}
+function smsText(){
+ const{dom,port,proto}=S.set;if(!dom.trim()||!port.trim())return'';
+ return `${$('sms-l').value.trim()} ${$('sms-p').value.trim()} setparam 2004:${dom.trim()};2005:${port.trim()};2006:${proto==='UDP'?1:0}`;
+}
+function renderSms(){const t=smsText();$('sms').textContent=t||`Въведи адреса на сървъра и порта, които ти даде ${T()}.`;$('sms-c').disabled=!t}
+
+/* ---------- wizard ---------- */
+const cur=()=>S.open?S.cars.get(S.open):null;
+const stepOf=c=>c.wz?c.wz.step:(c.fin?5:1);
+let lastFocus=null;
+function openWz(id){
+ const c=S.cars.get(id);if(!c)return;
+ if(!S.open)lastFocus=document.activeElement;
+ S.open=id;S.wjob=null;$('wz').hidden=false;paneCls();$('w-fix').open=false;resetConfirms();
+ for(const k of ['ss-w-nsim','ss-w-dimei','ss-w-nimei','ss-w-dnsim','w-tst'])sst(k,'');
+ fillWz(true);snapHot();
+ setTimeout(()=>{$('w-box').scrollTop=0;$('w-x').focus()},0);
+}
+function paneCls(){document.body.classList.toggle('pane',!$('wz').hidden||!$('imp').hidden||!$('jv').hidden)}
+function closeWz(silent){S.open=null;$('wz').hidden=true;paneCls();snapHot();schedule();if(!silent&&lastFocus&&document.contains(lastFocus))lastFocus.focus()}
+function resetConfirms(){$('w-cancq').hidden=true;$('w-cancel').hidden=false;$('f-delq').hidden=true;$('f-del').hidden=false}
+function newWz(){return{type:'',step:1,at:Date.now(),cfg:0,fota:0,nsim:'',dimei:'',nimei:'',nmodel:'',simm:'same',notes:'',tech:prefs.tech||'',photos:[],pv:null}}
+function ensureWz(c){if(!c.wz){c.wz=newWz();addLog(c,'Започната работа')}return c.wz}
+function setVal(id,v,all){const e=$(id);if(!e)return;if((all||document.activeElement!==e)&&e.value!==v)e.value=v}
+function lastJob(c){return[...S.jobs.values()].filter(j=>j.car===c.id).sort((a,b)=>b.at-a.at)[0]||null}
+function ltLight(c,box){
+ const ok=!!c.ltok,lt=c.lt;
+ let cls='',t,d;
+ if(ok){cls='on';t='РАБОТИ — вижда се в '+T();d=[lt&&lt.last?'Последни данни: '+lt.last:'',lt&&lt.src?'Източник: '+lt.src:'',c.ltok?'отбелязано '+stamp(c.ltok):''].filter(Boolean).join(' · ')}
+ else if(c.fin){cls='wait';t='Чака потвърждение';d=`Работата е завършена. Когато колата се види в ${T()}, ще светне в зелено сама — внеси данни от ${T()} тук или от началната страница.`}
+ else{t='Още не се вижда в '+T();d=lt&&lt.at?`При последната проверка (${stamp(lt.at)}) ${lt.last?'последните данни бяха '+lt.last:'нямаше свежи данни'}.`:`Внеси файл или снимка от ${T()} — ако колата е там с данни, светва в зелено.`}
+ const acts=ok?'':`<div class="ltacts"><span class="filebtn">Внеси файл от ${esc(T())}<input type="file" data-ltfile="1" accept=".xlsx,.xls,.csv,.txt" aria-label="Внеси файл от LocTracker"></span><span class="filebtn">Снимка на екрана<input type="file" data-ltph="1" accept="image/*" multiple aria-label="Снимка на екрана от LocTracker"></span><button type="button" data-man="1">Виждам я — работи</button></div><span class="sst" data-ltst="1"></span>`;
+ const html=`<div class="light ${cls}" role="status"><i aria-hidden="true"></i><div><b>${esc(t)}</b><small>${esc(d)}</small></div></div>${acts}`;
+ if(box.dataset.h!==html){box.innerHTML=html;box.dataset.h=html}
+}
+function carCard(c){
+ const t=tankOf(c),w=[];
+ if(c.prob.trim())w.push('Проблем: '+c.prob.trim());
+ if(t&&t.note)w.push('От списъка с резервоари: '+t.note);
+ const info=[];if(c.notes.trim())info.push(c.notes.trim());
+ return`<div><span class="mut">Сега в колата:</span> ${esc(devText(c.model,c.imei)||'няма устройство в списъка')}<br><span class="mut">SIM:</span> ${esc(c.sim||'—')}</div>${info.map(x=>`<p class="i mut">${esc(x)}</p>`).join('')}${w.map(x=>`<p class="w">${esc(x)}</p>`).join('')}`;
+}
+const STEPS=['Талон','Какво се сменя','Смяна','Проверка в LocTracker'];
+function fillWz(all){
+ const c=cur();if(!c)return;
+ const st=stepOf(c),wz=c.wz,s=stOf(c);
+ $('w-h').textContent=c.plate||'Без номер';
+ const t=tankOf(c);
+ $('w-sub').textContent=[vehText(c)||(t&&t.make)||'',STL[s]].filter(Boolean).join(' · ');
+ $('w-prog').innerHTML=STEPS.map((n,i)=>`<li class="${st>i+1?'d':st===i+1?'c':''}">${i+1}. ${esc(i===3?'Проверка в '+T():n)}</li>`).join('');
+ $('w-car').innerHTML=carCard(c);
+ const typeT=wz&&wz.type?TYP[wz.type]:'';
+ $('w-n').textContent=st<5?`Стъпка ${st} от 4`+(st>2&&typeT?' · '+typeT:''):'Готово';
+ $('w-sh').textContent=st===1?'Снимай талона':st===2?'Какво се сменя?':st===3?(wz.type==='dev'?'Ново устройство':'Смяна на SIM карта'):st===4?'Работи ли в '+T()+'?':(c.ltok?'Колата работи в '+T():'Работата е завършена');
+ for(const k of ['ws1','ws2','ws3s','ws3d','ws4','ws5'])$(k).hidden=true;
+ if(st===1){$('ws1').hidden=false;fillS1(c,all)}
+ if(st===2){$('ws2').hidden=false;for(const b of document.querySelectorAll('[data-type]'))b.setAttribute('aria-pressed',String(wz.type===b.dataset.type))}
+ if(st===3&&wz.type!=='dev'){$('ws3s').hidden=false;fillS3s(c,all)}
+ if(st===3&&wz.type==='dev'){$('ws3d').hidden=false;fillS3d(c,all)}
+ if(st===4){$('ws4').hidden=false;ltLight(c,$('w-ltbox'));setVal('w-notes',wz.notes,all);setVal('w-tech',wz.tech||prefs.tech||'',all);renderPhotos(c)}
+ if(st===5){$('ws5').hidden=false;fillDone(c)}
+ // fix section
+ for(const[id,k]of Object.entries(FIX))setVal(id,c[k],all);
+ $('f-log').innerHTML=c.log.slice().reverse().map(x=>`<li><time>${esc(stamp(x.t))}</time>${esc(x.m)}</li>`).join('')||'<li class="mut">Още няма записи.</li>';
+ $('w-cancel').hidden=!wz||!$('w-cancq').hidden;
+ // nav
+ const back=$('w-back'),next=$('w-next');
+ back.hidden=st===1||st===5;
+ next.disabled=false;
+ if(st===1)next.textContent='Напред';
+ else if(st===2){next.textContent='Напред';next.disabled=!wz.type}
+ else if(st===3)next.textContent='Напред — проверка';
+ else if(st===4)next.textContent=c.ltok?'Завърши — работи':'Завърши без потвърждение';
+ else next.textContent='Готово — към списъка';
+ next.classList.toggle('okb',st===4&&!!c.ltok);
+ $('w-warn').textContent=warnFor(c,st).join(' ');
+}
+function fillS1(c,all){
+ const t=tankOf(c);
+ setVal('w-make',c.make,all);setVal('w-vmodel',c.vmodel,all);setVal('w-year',c.year,all);setVal('w-vin',c.vin,all);
+ setVal('w-t1',c.t1||(t&&!t.el?t.t1:''),all);setVal('w-t2',c.t2||(t&&!t.el?t.t2:''),all);
+ $('w-make').placeholder=t&&t.make?t.make:'';
+ const th=$('w-tank');
+ if(t){th.hidden=false;th.textContent=t.el?`От списъка с резервоари: електрическа${t.make?' ('+t.make+')':''} — без резервоар.`:`От списъка с резервоари: ${[t.t1,t.t2].filter(Boolean).map(x=>x+' л').join(' + ')||'няма литри'}${t.make?' · '+t.make:''}`}
+ else{th.hidden=false;th.textContent='Колата я няма в списъка с резервоари — напиши литрите.'}
+ const ti=$('w-talon');if(c.talon){if(ti.getAttribute('src')!==blobUrl(c.talon))ti.src=blobUrl(c.talon);ti.hidden=false}else ti.hidden=true;
+}
+function fillS3s(c,all){
+ const wz=c.wz;
+ $('w-cfg').checked=!!wz.cfg;$('w-fota').checked=!!wz.fota;$('w-simok').checked=!!wz.nsim.trim();
+ $('li-cfg').classList.toggle('d',!!wz.cfg);$('li-fota').classList.toggle('d',!!wz.fota);$('li-sim').classList.toggle('d',!!wz.nsim.trim());
+ $('w-osim').textContent=c.sim||'—';
+ setVal('w-nsim',wz.nsim,all);setVal('w-dimei',wz.dimei||c.imei,all);
+}
+function fillS3d(c,all){
+ const wz=c.wz;
+ $('w-odev').textContent=devText(c.model,c.imei)||'—';
+ setVal('w-nimei',wz.nimei,all);setVal('w-nmodel',wz.nmodel,all);
+ $('w-sm1').checked=wz.simm!=='new';$('w-sm2').checked=wz.simm==='new';
+ $('w-sm1t').textContent='Същата SIM карта'+(c.sim?' ('+c.sim+')':'');
+ $('w-dsimbox').hidden=wz.simm!=='new';
+ setVal('w-dnsim',wz.nsim,all);
+}
+function fillDone(c){
+ const j=(S.wjob&&S.jobs.get(S.wjob))||lastJob(c);
+ ltLight(c,$('d-ltbox'));
+ $('d-none').hidden=!!j;
+ for(const id of ['d-msg','d-copy','d-pack'])$(id).hidden=!j;
+ $('d-sent').closest('label').hidden=!j;
+ if(!j){$('d-ph').innerHTML='';return}
+ S.wjob=j.id;
+ $('d-msg').textContent=jobMsg(j);
+ $('d-sent').checked=!!j.sent;$('d-sentd').textContent=j.sent?bgDate(j.sent):'';
+ $('d-ph').innerHTML=photoFigs(j.photos,'d');
+}
+function warnFor(c,st){
+ const w=[],wz=c.wz;
+ if(st===3&&wz&&wz.type==='sim'){
+  const miss=[!wz.cfg&&'рестарт на конфигурацията',!wz.fota&&'прехвърляне във FOTA'].filter(Boolean);
+  if(!wz.nsim.trim())w.push('Сканирай или напиши новата SIM.');
+  if(miss.length)w.push('Не е отбелязано: '+miss.join(' и ')+'.');
+  const im=digits(wz.dimei||c.imei);if(im&&!/^\d{15}$/.test(im))w.push(`IMEI е ${im.length} цифри, а трябва да е 15.`);
+ }
+ if(st===3&&wz&&wz.type==='dev'){
+  const n=digits(wz.nimei);
+  if(!n)w.push('Сканирай QR кода на новото устройство.');else if(!/^\d{15}$/.test(n))w.push(`IMEI е ${n.length} цифри, а трябва да е 15.`);
+  const d=n&&live().find(o=>o.id!==c.id&&digits(o.imei)===n);if(d)w.push(`Този IMEI вече е на ${d.plate||'друга кола'}.`);
+  if(wz.simm==='new'&&!wz.nsim.trim())w.push('Сканирай новата SIM.');
+ }
+ return w;
+}
+function canNext(c,st){
+ const wz=c.wz;
+ if(st===2)return!!(wz&&wz.type);
+ if(st===3&&wz.type==='sim')return!!wz.nsim.trim();
+ if(st===3&&wz.type==='dev')return/^\d{15}$/.test(digits(wz.nimei))&&(wz.simm!=='new'||!!wz.nsim.trim());
+ return true;
+}
+function wzSave(c){persist('cars/'+c.id)}
+function goStep(c,n){
+ ensureWz(c).step=n;persist('cars/'+c.id,true);fillWz(true);
+ setTimeout(()=>{$('w-box').scrollTop=0},0);
+}
+function onNext(){
+ const c=cur();if(!c)return;const st=stepOf(c);
+ if(st===5){closeWz();return}
+ if(!canNext(c,st)){$('w-warn').textContent=warnFor(c,st).join(' ')||'Избери какво се сменя.';return}
+ if(st===1){
+  const t=tankOf(c);
+  if(t){if(!c.t1&&!t.el&&t.t1&&$('w-t1').value.trim()===t.t1)c.t1=t.t1;if(!c.t2&&!t.el&&t.t2&&$('w-t2').value.trim()===t.t2)c.t2=t.t2;if(!c.make&&t.make)c.make=t.make}
+  goStep(c,2);return;
+ }
+ if(st===2){goStep(c,3);return}
+ if(st===3){
+  if(c.wz.type==='sim'){const im=digits(c.wz.dimei);if(!im&&c.imei)c.wz.dimei=c.imei}
+  goStep(c,4);return;
+ }
+ if(st===4){finish(c)}
+}
+function onBack(){const c=cur();if(!c||!c.wz)return;const st=c.wz.step;if(st>1)goStep(c,st-1)}
+function finish(c){
+ const wz=c.wz;if(!wz)return;
+ const before=clone(c),now=Date.now(),td=today();
+ const tech=($('w-tech').value||wz.tech||prefs.tech||'').trim();
+ if(tech&&tech!==prefs.tech){prefs.tech=tech;savePrefs()}
+ const old={imei:c.imei,model:c.model,sim:c.sim};
+ const nw=wz.type==='sim'?{imei:digits(wz.dimei)||c.imei,model:c.model,sim:wz.nsim.trim()}:{imei:digits(wz.nimei),model:wz.nmodel.trim(),sim:wz.simm==='new'?wz.nsim.trim():c.sim};
+ const j=cleanJob({car:c.id,plate:c.plate,date:td,at:now,tech,type:wz.type,old,nw,veh:{make:c.make,vmodel:c.vmodel,year:c.year,vin:c.vin,t1:c.t1,t2:c.t2},cfg:wz.cfg,fota:wz.fota,simm:wz.simm,conf:c.ltok?now:0,ltlast:c.ltok&&c.lt?c.lt.last:'',photos:wz.photos,notes:wz.notes.trim()},nid());
+ if(wz.type==='sim'){
+  addLog(c,`Смяна на SIM: ${old.sim||'—'} → ${nw.sim}`+(nw.imei!==old.imei?` · IMEI поправен ${old.imei||'—'} → ${nw.imei}`:''));
+  c.sim=nw.sim;c.imei=nw.imei;
+ }else{
+  addLog(c,`Ново устройство: ${devText(old.model,old.imei)||'—'} → ${devText(nw.model,nw.imei)}`+(wz.simm==='new'?` · нова SIM ${nw.sim}`:''));
+  c.imei=nw.imei;if(nw.model)c.model=nw.model;c.sim=nw.sim;
+ }
+ c.fin=td;c.finAt=now;c.conf=c.ltok?now:0;c.wz=null;
+ addLog(c,c.ltok?`Завършено — работи в ${T()}`:'Завършено — чака потвърждение');
+ S.jobs.set(j.id,j);persist('jobs/'+j.id,true);persist('cars/'+c.id,true);
+ pushUndo('Работата е завършена',[{p:'jobs/'+j.id,before:null},{p:'cars/'+c.id,before}]);
+ S.wjob=j.id;fillWz(true);schedule();
+ setTimeout(()=>{$('w-box').scrollTop=0;$('d-copy').focus()},0);
+}
+function restartWz(c){
+ const before=clone(c);
+ const wz=newWz();wz.pv={fin:c.fin,finAt:c.finAt,ltok:c.ltok,conf:c.conf};
+ c.wz=wz;c.fin='';c.finAt=0;c.ltok=0;c.conf=0;addLog(c,'Започната нова смяна');
+ persist('cars/'+c.id,true);pushUndo('Започната нова смяна',[{p:'cars/'+c.id,before}]);
+ S.wjob=null;fillWz(true);schedule();setTimeout(()=>{$('w-box').scrollTop=0},0);
+}
+function cancelWz(c){
+ if(!c.wz)return;const before=clone(c),pv=c.wz.pv;
+ c.wz=null;if(pv){c.fin=pv.fin;c.finAt=pv.finAt;c.ltok=pv.ltok;c.conf=pv.conf}
+ addLog(c,'Започнатата работа е отказана');persist('cars/'+c.id,true);
+ pushUndo('Работата е отказана',[{p:'cars/'+c.id,before}]);
+ fillWz(true);schedule();
+}
+function photoFigs(list,pre){return list.map((p,i)=>`<figure><img src="${esc(blobUrl(p.id))}" alt="${esc(PHK[p.k])}" loading="lazy"><figcaption>${esc(PHK[p.k])}</figcaption><div class="acts"><button type="button" data-${pre}save="${i}">Запази</button><button type="button" data-${pre}copy="${i}">Копирай</button></div></figure>`).join('')}
+function renderPhotos(c){
+ const ph=c.wz?c.wz.photos:[],pend=S.up.filter(u=>u.car===c.id);
+ $('w-ph').innerHTML=ph.map(p=>`<figure><img src="${esc(blobUrl(p.id))}" alt="${esc(PHK[p.k])}" loading="lazy"><figcaption>${esc(PHK[p.k])}</figcaption></figure>`).join('')+pend.map(u=>`<figure><img src="${esc(u.url)}" alt="${esc(PHK[u.k])}"><figcaption>${esc(PHK[u.k])} · ${u.st==='err'?'не се качи':'качва…'}</figcaption></figure>`).join('');
+ $('w-phst').textContent=S.assets?(ph.length||pend.length?'':'Снимките на талона и сканираните кодове се добавят тук сами.'):'Снимките не могат да се пазят от този изглед — нужни са права на сътрудник.';
+}
+
+/* ---------- undo / toast ---------- */
+let tt=0;
+function toast(m,canUndo,w){const t=$('toast');$('t-msg').textContent=m;$('t-undo').hidden=!canUndo;t.className='toast'+(w?' w':'');t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>{t.hidden=true},w?9000:6000)}
+function pushUndo(label,items){S.undo.push({label,items});if(S.undo.length>30)S.undo.shift();toast(label,true)}
+function undo(){
+ const u=S.undo.pop();if(!u)return;
+ for(const it of u.items){
+  if(it.p===SET_P){S.set=clone(it.before);persist(SET_P,true);continue}
+  const m=mapOf(it.p),id=it.p.split('/')[1];
+  if(it.before==null){if(m.has(id)){if(S.vopen===id)closeJv(true);if(S.wjob===id)S.wjob=null;delObj(it.p)}}
+  else{m.set(id,clone(it.before));persist(it.p,true)}
+ }
+ toast('Отменено: '+u.label.toLowerCase());schedule();
+}
+
+/* ---------- photos, barcodes, reading ---------- */
+async function loadImg(file){
+ if(window.createImageBitmap){try{return await createImageBitmap(file,{imageOrientation:'from-image'})}catch(e){try{return await createImageBitmap(file)}catch(x){}}}
+ return new Promise((ok,no)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(new Error('img'));im.src=u});
+}
+function toCanvas(img,max,rot){
+ const W=img.width||img.naturalWidth,H=img.height||img.naturalHeight,s=Math.min(1,max/Math.max(W,H)),w=Math.max(1,Math.round(W*s)),h=Math.max(1,Math.round(H*s));
+ const c=document.createElement('canvas'),g=c.getContext('2d',{willReadFrequently:true});
+ if(rot){c.width=h;c.height=w;g.translate(h,0);g.rotate(Math.PI/2)}else{c.width=w;c.height=h}
+ g.drawImage(img,0,0,w,h);return c;
+}
+async function shrink(file,max){const img=await loadImg(file);const c=toCanvas(img,max||1600,0);return new Promise(r=>c.toBlob(b=>r(b||file),'image/jpeg',.82))}
+let zxP=null;
+const loadZx=()=>zxP||(zxP=window.ZXing?Promise.resolve(window.ZXing):new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js';s.onload=()=>window.ZXing?ok(window.ZXing):no();s.onerror=()=>{zxP=null;no()};document.head.appendChild(s)}));
+function zxTry(Z,img,rot,max){
+ const c=toCanvas(img,max,rot),g=c.getContext('2d'),d=g.getImageData(0,0,c.width,c.height).data,lum=new Uint8ClampedArray(c.width*c.height);
+ for(let i=0,j=0;i<lum.length;i++,j+=4)lum[i]=(d[j]*306+d[j+1]*601+d[j+2]*117)>>10;
+ try{const hints=new Map();hints.set(Z.DecodeHintType.TRY_HARDER,true);hints.set(Z.DecodeHintType.POSSIBLE_FORMATS,[Z.BarcodeFormat.QR_CODE,Z.BarcodeFormat.CODE_128,Z.BarcodeFormat.CODE_39,Z.BarcodeFormat.EAN_13,Z.BarcodeFormat.DATA_MATRIX,Z.BarcodeFormat.ITF]);
+  const bb=new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(lum,c.width,c.height)));return new Z.MultiFormatReader().decode(bb,hints).getText()||''}catch(e){return''}
+}
+async function readCodes(file){
+ const img=await loadImg(file),out=[];
+ if('BarcodeDetector' in window){try{const ok=['qr_code','code_128','code_39','ean_13','data_matrix','itf','code_93','pdf417'];const fm=(await BarcodeDetector.getSupportedFormats()).filter(f=>ok.includes(f));if(fm.length){const r=await new BarcodeDetector({formats:fm}).detect(img);for(const x of r)if(x.rawValue)out.push(x.rawValue)}}catch(e){}}
+ if(!out.length){const Z=await loadZx().catch(()=>null);if(Z){for(const rot of [0,1]){for(const m of [1600,1100,2200]){const t=zxTry(Z,img,rot,m);if(t){out.push(t);break}}if(out.length)break}}}
+ return out;
+}
+function pickCode(list,kind){
+ const groups=list.flatMap(s=>String(s).toUpperCase().replace(/[^0-9F]+/g,' ').trim().split(' ')).filter(Boolean);
+ if(kind==='imei')return groups.find(g=>/^\d{15}$/.test(g))||'';
+ return groups.find(g=>/^89\d{16,18}F?$/.test(g))||groups.find(g=>/^\d{18,20}F?$/.test(g))||groups.find(g=>/^\d{9,15}$/.test(g))||'';
+}
+const P_LABEL='Снимката е на етикет на GPS устройство Teltonika или на SIM карта. Прочети точно отпечатаните цифри: IMEI на устройството (15 цифри), ICCID на SIM картата (19 или 20 цифри, обикновено започва с 89) и модела на устройството (например FMB920), ако се виждат. Не измисляй и не допълвай цифри — ако нещо не се чете ясно, остави празен низ. Отговори само с JSON: {"imei":"","iccid":"","model":""}';
+const P_PLATE='Снимката е на регистрационен номер на автомобил (най-често български). Прочети номера точно както е изписан, без интервали и тирета, с главни букви. Ако не се чете ясно, върни празен низ. Отговори само с JSON: {"plate":""}';
+const P_TALON='Снимката е на свидетелство за регистрация на автомобил (талон), най-вероятно българско, част I. Прочети полетата: A — регистрационен номер; B — дата на първа регистрация; D.1 — марка; D.3 — търговско наименование (модел); E — идентификационен номер на превозното средство (VIN). Не измисляй: ако поле не се вижда ясно, остави празен низ. Отговори само с JSON: {"plate":"","firstReg":"","make":"","model":"","vin":""}';
+const P_LT='Снимката е екран от система за GPS проследяване на автомобили (LocTracker) със списък, таблица или карта с превозни средства. Изброй всеки обект, който се вижда: името или регистрационния номер точно както е изписан, IMEI ако се вижда, кога са последните данни точно както е изписано (дата и час или например „преди 5 мин“), и дали изглежда свързан и активен (true), изключен или без връзка (false) или не се разбира (null). Не измисляй обекти, които не се виждат. Отговори само с JSON: {"rows":[{"name":"","imei":"","last":"","online":null}]}';
+function sErr(e){const k=e&&e.code;if(k==='not_granted'||k==='sampling_disabled'||k==='images_unavailable'||k==='not_declared'){S.sample=null;S.simg=false;return'Автоматичното разчитане не е разрешено — попълни ръчно.'}return k==='rate_limited'?'Твърде много заявки — опитай след малко.':k==='image_rejected'?'Снимката не става — опитай с друга.':k==='invalid_json'||k==='empty_completion'||k==='refused'?'Не успях да разчета снимката — снимай по-отблизо или попълни ръчно.':k==='cancelled'?'':'Разчитането не успя — опитай пак.'}
+const askImg=(prompt,blob)=>S.sample&&S.simg?S.sample.json(prompt,{images:[blob]}):Promise.reject({code:'images_unavailable'});
+function sst(id,t,w){const e=$(id);if(!e)return;e.textContent=t||'';e.className='sst'+(w?' w':'')}
+async function addPhoto(carId,blob,k){
+ if(!S.assets)return'';
+ const it={car:carId,k,url:URL.createObjectURL(blob),st:'up'};S.up.push(it);if(S.open===carId)fillWz();
+ try{
+  const up=()=>S.assets.upload(blob,{type:'image/jpeg'});
+  let r;try{r=await up()}catch(e){if(e&&e.code==='store_unavailable'){await sleep(1200);r=await up()}else throw e}
+  S.up.splice(S.up.indexOf(it),1);
+  const c=S.cars.get(carId);
+  if(c){const wz=ensureWz(c);wz.photos.push({id:r.id,k});if(k==='talon')c.talon=r.id;persist('cars/'+c.id)}
+  if(S.open===carId)fillWz();
+  return r.id;
+ }catch(e){it.st='err';toast(e&&e.code==='quota_or_state'?'Мястото за снимки е пълно.':'Снимката не се качи — опитай пак.',0,1);if(S.open===carId)fillWz();return''}
+}
+const SCAN={'w-nsim':'nsim','w-dnsim':'nsim','w-dimei':'dimei','w-nimei':'nimei'};
+async function onScan(input){
+ const f=input.files&&input.files[0];input.value='';if(!f)return;
+ const c=cur();if(!c)return;const carId=c.id;
+ const target=input.dataset.scan,kind=input.dataset.kind,ss='ss-'+target;
+ sst(ss,'Чете кода…');
+ let val='',model='',err='';
+ try{const codes=await readCodes(f);val=pickCode(codes,kind);if(!val&&codes.length)err='Разчетох код, но не е '+(kind==='imei'?'IMEI':'номер на SIM')+'.'}catch(e){}
+ let small=null;try{small=await shrink(f,1600)}catch(e){}
+ if(!val&&small&&S.sample&&S.simg){
+  sst(ss,'Кодът не се чете — разчитам цифрите от снимката…');
+  try{const r=await askImg(P_LABEL,small);val=digits(kind==='imei'?r&&r.imei:r&&r.iccid).toUpperCase();model=String(r&&r.model||'').toUpperCase().trim();if(kind==='imei'&&!/^\d{15}$/.test(val))val=val&&val.length>=14?val:''}
+  catch(e){err=sErr(e)||err}
+ }
+ const cc=S.cars.get(carId);
+ const bad=kind==='imei'&&val&&!/^\d{15}$/.test(val);
+ if(val&&cc&&cc.wz){cc.wz[SCAN[target]]=val;if(model&&target==='w-nimei'&&!cc.wz.nmodel)cc.wz.nmodel=model;persist('cars/'+carId,true);sst(ss,'Готово: '+val+(bad?' — провери, IMEI трябва да е 15 цифри':''),bad)}
+ else sst(ss,err||'Не се чете — снимай по-отблизо, на светло, или напиши цифрите.',1);
+ if(small)addPhoto(carId,small,kind==='imei'?'imei':'sim');
+ if(S.open===carId)fillWz(true);
+}
+async function onTalonPhoto(f){
+ if(!f)return;const c=cur();if(!c)return;const carId=c.id;
+ let small;try{small=await shrink(f,2000)}catch(e){sst('w-tst','Снимката не може да се отвори.',1);return}
+ ensureWz(c);persist('cars/'+c.id);
+ addPhoto(carId,small,'talon');
+ if(!(S.sample&&S.simg)){sst('w-tst','Снимката е добавена. Автоматичното разчитане не е достъпно тук — попълни ръчно.',1);fillWz();return}
+ sst('w-tst','Разчитам талона…');
+ try{const r=await askImg(P_TALON,small)||{};
+  const cc=S.cars.get(carId);if(!cc)return;
+  const g=k=>String(r[k]||'').trim();
+  const y=(g('firstReg').match(/(19|20)\d{2}/)||[''])[0];
+  if(g('make'))cc.make=g('make');if(g('model'))cc.vmodel=g('model');if(y)cc.year=y;if(g('vin'))cc.vin=g('vin').toUpperCase().replace(/\s/g,'');
+  const p=pkey(g('plate').replace(/[^A-ZА-Яa-zа-я0-9]/g,''));
+  let note=[g('make'),g('model'),y].filter(Boolean).join(' ')||'';
+  if(note)addLog(cc,'Талон разчетен: '+note);
+  persist('cars/'+carId,true);
+  let warn=!note;
+  if(p&&pkey(cc.plate)!==p){note+=` — внимание: в талона номерът е ${p}, а колата е ${cc.plate}`;warn=true}
+  sst('w-tst',note?'Разчетено: '+note+'. Провери полетата.':'Нищо не се разчете — снимай по-отблизо или попълни ръчно.',warn);
+  if(S.open===carId)fillWz(true);
+ }catch(e){sst('w-tst',sErr(e),1)}
+}
+function findCar(q){
+ const k=pkey(q),im=digits(q);if(!k)return null;
+ return live().find(c=>pkey(c.plate)===k)||(im.length>=8?live().find(c=>digits(c.imei)===im):null)||null;
+}
+async function onPlatePhoto(f){
+ if(!f)return;
+ let small;try{small=await shrink(f,1600)}catch(e){sst('q-st','Снимката не може да се отвори.',1);return}
+ if(!(S.sample&&S.simg)){sst('q-st','Автоматичното разчитане не е достъпно тук — напиши номера.',1);return}
+ sst('q-st','Разчитам номера…');
+ try{const r=await askImg(P_PLATE,small);const p=pkey(String(r&&r.plate||'').replace(/[^A-ZА-Яa-zа-я0-9]/g,''));
+  if(!p){sst('q-st','Номерът не се чете — напиши го.',1);return}
+  const c=findCar(p);
+  if(c){sst('q-st','Намерих '+(c.plate||p)+'.');S.q='';$('q').value='';if(!c.fin||c.wz)addPhoto(c.id,small,'plate');openWz(c.id)}
+  else{S.q=p;$('q').value=p;schedule();sst('q-st',`Разчетох ${p} — няма я в списъка. Провери номера или я добави.`,1)}
+ }catch(e){sst('q-st',sErr(e),1)}
+}
+
+/* ---------- LocTracker data ---------- */
+function parseWhen(s,ref){
+ s=String(s||'').trim();if(!s)return 0;
+ const low=s.toLowerCase();
+ if(/^(сега|now|online|онлайн|току-що|just now)$/.test(low))return ref;
+ let m=s.match(/(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
+ if(m)return new Date(+m[1],m[2]-1,+m[3],+(m[4]||0),+(m[5]||0)).getTime();
+ m=s.match(/(\d{1,2})[.\/](\d{1,2})[.\/](\d{2,4})(?:\D+(\d{1,2}):(\d{2}))?/);
+ if(m){let y=+m[3];if(y<100)y+=2000;return new Date(y,m[2]-1,+m[1],+(m[4]||0),+(m[5]||0)).getTime()}
+ m=low.match(/(\d+)\s*(сек|sec|мин|min|час|hour|hr|ч(?![а-я])|h\b|ден|дни|day|d\b|седм|week)/);
+ if(m){const n=+m[1],u=m[2];const mul=/сек|sec/.test(u)?1e3:/мин|min/.test(u)?6e4:/час|hour|hr|ч|h/.test(u)?36e5:/ден|дни|day|d/.test(u)?864e5:6048e5;return ref-n*mul}
+ m=s.match(/^(\d{1,2}):(\d{2})/);if(m){const d=new Date(ref);d.setHours(+m[1],+m[2],0,0);return d.getTime()}
+ if(/^\d{5}([.,]\d+)?$/.test(s)){const v=parseFloat(s.replace(',','.'));return Math.round((v-25569)*864e5)+new Date().getTimezoneOffset()*6e4}
+ return 0;
+}
+function carMaps(){const byK=new Map(),byI=new Map();for(const c of live()){const k=pkey(c.plate);if(k)byK.set(k,c);const im=digits(c.imei);if(im)byI.set(im,c)}return{byK,byI}}
+function ltFind(r,M){
+ const cells=[r.plate,r.imei,...(r.cells||[])].filter(x=>x!=null&&x!=='').map(String);
+ for(const x of cells){const k=pkey(x);if(k&&M.byK.has(k))return M.byK.get(k)}
+ for(const x of cells){const im=(x.match(/\d{15}/)||[''])[0];if(im&&M.byI.has(im))return M.byI.get(im)}
+ for(const x of cells){const p=extractPlate(x);if(p&&M.byK.has(p))return M.byK.get(p)}
+ return null;
+}
+function ltEval(r,M,ref){
+ const c=ltFind(r,M);
+ const when=parseWhen(r.last,ref);
+ const ok=!!c&&r.online!==false&&(when?ref-when<=FRESH:true);
+ return{c,when,ok,last:String(r.last||'').trim(),label:String(r.plate||r.name||(r.cells||[]).find(x=>extractPlate(x))||(r.cells||[])[0]||'').trim()};
+}
+function applyLt(rows,src){
+ const ref=Date.now(),M=carMaps(),best=new Map(),none=[];
+ for(const r of rows){const e=ltEval(r,M,ref);if(!e.c){if(e.label)none.push(e.label);continue}const p=best.get(e.c.id);if(!p||(!p.ok&&e.ok)||(p.ok===e.ok&&e.when>p.when))best.set(e.c.id,e)}
+ const items=[];let okN=0,newOk=0,conf=0;
+ for(const e of best.values()){
+  const c=e.c,b=clone(c);
+  if(e.ok)okN++;
+  c.lt={at:ref,ok:e.ok,when:e.when,last:e.last.slice(0,40)||(e.when?stamp(e.when):''),src,imei:''};
+  if(e.ok&&!c.ltok){c.ltok=ref;newOk++;addLog(c,`Вижда се в ${T()}`+(e.last?' — последни данни '+e.last:'')+' ('+src+')');
+   if(c.fin&&!c.conf&&!c.wz){c.conf=ref;conf++;const j=lastJob(c);if(j&&!j.conf){items.push({p:'jobs/'+j.id,before:clone(j)});j.conf=ref;j.ltlast=c.lt.last;persist('jobs/'+j.id)}}}
+  items.push({p:'cars/'+c.id,before:b});persist('cars/'+c.id);
+ }
+ const sb=clone(S.set);
+ Object.assign(S.set,{ltAt:ref,ltN:rows.length,ltM:best.size,ltOk:okN,ltSrc:src});persist(SET_P,true);
+ items.push({p:SET_P,before:sb});
+ if(items.length)S.undo.push({label:'Внесени данни от '+T(),items});
+ const res=$('lt-res');res.hidden=false;
+ res.textContent=`Прочетени ${plural(rows.length,'ред','реда')} от ${T()} (${src}): намерени ${plural(best.size,'наша кола','наши коли')}, от тях ${okN} със свежи данни.`+(newOk?` Светнаха в зелено: ${newOk}`+(conf?`, от тях ${conf} чакаха потвърждение.`:'.'):' Няма нови за отбелязване.')+(none.length?` Не са в нашия списък: ${none.length}${none.length<=12?' ('+none.join(', ')+')':''}.`:'');
+ toast(newOk?`Светнаха в зелено: ${plural(newOk,'кола','коли')}.`:`Данните са внесени — няма нови коли за отбелязване.`,true);
+ schedule();
+ return{newOk,okN,found:best.size};
+}
+async function onLtPhotos(files,stId){
+ files=[...files||[]];if(!files.length)return;
+ const say=t=>{if(stId){const e=[...document.querySelectorAll(stId)].find(x=>x.offsetParent);if(e){e.textContent=t;e.className='sst'}}else{const r=$('lt-res');r.hidden=false;r.textContent=t}};
+ if(!(S.sample&&S.simg)){toast('Разчитането на снимки не е достъпно тук — внеси файл от '+T()+'.',0,1);return}
+ const rows=[];
+ for(let i=0;i<files.length;i++){
+  say(`Разчитам снимка ${i+1} от ${files.length}…`);
+  try{const sm=await shrink(files[i],2000);const r=await askImg(P_LT,sm);for(const x of (r&&Array.isArray(r.rows)?r.rows:[]))if(x&&typeof x==='object')rows.push({plate:String(x.name||''),imei:digits(x.imei),last:String(x.last||''),online:x.online===true?true:x.online===false?false:null})}
+  catch(e){const m=sErr(e);if(m)toast(m,0,1)}
+ }
+ if(!rows.length){say('На снимката не се разчетоха коли.');return}
+ applyLt(rows,'снимка');
+ say('');
+}
+function manualOk(c){
+ const b=clone(c),now=Date.now();
+ c.ltok=now;c.lt={at:now,ok:true,when:0,last:'',src:'ръчно',imei:''};
+ addLog(c,`Потвърдено ръчно, че работи в ${T()}`);
+ const items=[{p:'cars/'+c.id,before:b}];
+ if(c.fin&&!c.conf&&!c.wz){c.conf=now;const j=lastJob(c);if(j&&!j.conf){items.push({p:'jobs/'+j.id,before:clone(j)});j.conf=now;persist('jobs/'+j.id,true)}}
+ persist('cars/'+c.id,true);pushUndo('Отбелязано, че работи',items);schedule();
+}
+
+/* ---------- report of finished cars ---------- */
+const dOf=t=>{const d=new Date(t);return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())};
+const repAll=()=>live().filter(c=>['ok','wait','seen'].includes(stOf(c)));
+function repRows(){
+ const f=$('r-f').value;
+ return repAll().filter(c=>{const s=stOf(c);return f==='ok'?s!=='wait':f==='wait'?s==='wait':true}).sort((a,b)=>pkey(a.plate).localeCompare(pkey(b.plate))).map(c=>{
+  const j=lastJob(c),s=stOf(c),t=tankOf(c);
+  return{plate:c.plate||'без номер',veh:vehText(c)||(t&&t.make)||'',what:j?TYP[j.type]:'без записана смяна',date:bgDate(c.fin)||(c.ltok?bgDate(dOf(c.ltok)):''),ok:s!=='wait',lt:s==='wait'?'чака потвърждение':'работи',dev:devText(c.model,c.imei),sim:c.sim};
+ });
+}
+function repHead(){const all=repAll(),w=all.filter(c=>stOf(c)==='wait').length;return{n:live().length,done:all.length,ok:all.length-w,w}}
+const repNums=r=>[r.dev,r.sim&&'SIM '+r.sim].filter(Boolean).join(' · ');
+function renderRep(){
+ const h=repHead(),rows=repRows(),num=$('r-num').checked;
+ $('r-sum').textContent=`Направени ${h.done} от ${h.n} · работят в ${T()}: ${h.ok} · чакат потвърждение: ${h.w}`;
+ $('rtb').innerHTML=rows.map(r=>`<tr><td><b>${esc(r.plate)}</b></td><td>${esc(r.veh||'—')}</td><td>${esc(r.what)}${num&&repNums(r)?`<small>${esc(repNums(r))}</small>`:''}</td><td>${esc(r.date)}</td><td><span class="tag ${r.ok?'ok':'wait'}">${esc(r.lt)}</span></td></tr>`).join('');
+ $('rtw').hidden=!rows.length;
+ const e=$('r-empty');e.hidden=!!rows.length;e.textContent=h.done?'Няма коли за този избор.':'Още няма направени автомобили. Щом завършиш кола, тя се появява тук.';
+ for(const id of ['r-dl','r-copy','r-csv'])$(id).disabled=!rows.length;
+}
+function repText(){
+ const h=repHead(),rows=repRows(),num=$('r-num').checked;
+ const t=[`Прехвърляне към ${T()} — справка към ${bgDate(today())} ${hm(Date.now())}`,`Направени: ${h.done} от ${h.n} · работят: ${h.ok} · чакат потвърждение: ${h.w}`,''];
+ for(const r of rows)t.push([r.plate,r.veh,r.what,r.date,r.lt].filter(Boolean).join(' — ')+(num&&repNums(r)?' — '+repNums(r):''));
+ return t.join('\n');
+}
+function repHtml(){
+ const h=repHead(),rows=repRows(),num=$('r-num').checked,f=$('r-f'),pc=x=>h.n?(x/h.n*100).toFixed(1):0;
+ return `<!DOCTYPE html><html lang="bg"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Справка ${esc(T())} ${esc(bgDate(today()))}</title><style>body{font:16px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;max-width:960px;margin:24px auto;padding:0 16px;color:#111;background:#fff}h1{font-size:28px;line-height:1.1;margin:0 0 6px}p{margin:0 0 6px}.m{color:#5a5a56}.n{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0 10px}.n div{border:2px solid #d8d8d4;border-radius:10px;padding:10px 14px;min-width:150px}.n b{display:block;font-size:34px;line-height:1.05}.ok b{color:#13803a}.w b{color:#9a5800}.bar{height:12px;background:#d8d8d4;border-radius:3px;overflow:hidden;display:flex;margin:0 0 18px}.bar i{display:block;height:100%}table{width:100%;border-collapse:collapse;font-size:15px}th{text-align:left;color:#5a5a56;font-weight:500;border-bottom:2px solid #111;padding:6px}td{border-bottom:1px solid #d8d8d4;padding:7px 6px;vertical-align:top}small{display:block;color:#5a5a56}.t{font-weight:700;white-space:nowrap}.t.ok{color:#13803a}.t.w{color:#9a5800}@media(max-width:600px){thead{display:none}tr{display:block;padding:8px 0;border-bottom:1px solid #d8d8d4}td{display:block;border:0;padding:1px 0}}</style><h1>Прехвърляне към ${esc(T())} — направени автомобили</h1><p class="m">Справка към ${esc(bgDate(today()))} ${hm(Date.now())} · ${esc(f.options[f.selectedIndex].text)}</p><div class="n"><div><b>${h.done}</b>направени от ${h.n}</div><div class="ok"><b>${h.ok}</b>работят в ${esc(T())}</div><div class="w"><b>${h.w}</b>чакат потвърждение</div></div><div class="bar"><i style="width:${pc(h.ok)}%;background:#13803a"></i><i style="width:${pc(h.w)}%;background:#9a5800"></i></div><table><thead><tr><th>Кола</th><th>Автомобил</th><th>Какво е направено</th><th>Дата</th><th>${esc(T())}</th></tr></thead><tbody>${rows.map(r=>`<tr><td><b>${esc(r.plate)}</b></td><td>${esc(r.veh)}</td><td>${esc(r.what)}${num&&repNums(r)?`<small>${esc(repNums(r))}</small>`:''}</td><td>${esc(r.date)}</td><td class="t ${r.ok?'ok':'w'}">${esc(r.lt)}</td></tr>`).join('')}</tbody></table><p class="m" style="margin-top:14px">Готови ${h.n?Math.round(h.done/h.n*100):0}% от автопарка (${h.done} от ${h.n}).</p></html>`;
+}
+function repCsv(){
+ const num=$('r-num').checked,rows=repRows();
+ const h=['Рег. номер','Автомобил','Какво е направено','Дата',T(),...(num?['Устройство','SIM']:[])];
+ const cell=v=>{const s=String(v??'');return/[;"\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+ return[h,...rows.map(r=>[r.plate,r.veh,r.what,r.date,r.lt,...(num?[r.dev,r.sim]:[])])].map(x=>x.map(cell).join(';')).join('\r\n');
+}
+async function saveFile(name,data,okMsg){
+ if(!S.dl)return false;
+ try{await S.dl.save({filename:name,data});toast(okMsg);return true}
+ catch(e){if(e&&e.code==='declined')return true;toast(e&&e.code==='host_unavailable'?'Това приложение не може да запазва файлове — отвори страницата в браузър.':'Изтеглянето не успя.',0,1);return true}
+}
+
+/* ---------- job view ---------- */
+const curJ=()=>S.vopen?S.jobs.get(S.vopen):null;
+function jobMsg(j){
+ const t=[],v=j.veh,yes=x=>x?'да':'не е отбелязано';
+ t.push(`${TYP[j.type]} — ${j.plate||'без номер'}`);
+ t.push(`Дата: ${bgDate(j.date)}${j.at?' '+hm(j.at):''}`);
+ if(j.tech)t.push('Техник: '+j.tech);
+ if(vehText(v))t.push('Автомобил: '+vehText(v));
+ if(v.vin)t.push('VIN: '+v.vin);
+ const tanks=[v.t1,v.t2].filter(Boolean);if(tanks.length)t.push('Резервоар: '+tanks.map(x=>x+' л').join(' + '));
+ if(j.type==='sim'){
+  t.push('Устройство: '+(devText(j.nw.model,j.nw.imei)||'—'));
+  t.push('Стара SIM: '+(j.old.sim||'—'));t.push('Нова SIM: '+(j.nw.sim||'—'));
+  t.push('Рестартирана конфигурация: '+yes(j.cfg));t.push('Прехвърлено във FOTA: '+yes(j.fota));
+ }else{
+  t.push('Старо устройство: '+(devText(j.old.model,j.old.imei)||'—'));
+  t.push('Ново устройство: '+(devText(j.nw.model,j.nw.imei)||'—'));
+  t.push(j.simm==='new'?`SIM: нова ${j.nw.sim||'—'} (стара ${j.old.sim||'—'})`:'SIM: същата '+(j.nw.sim||'—'));
+ }
+ t.push(T()+': '+(j.conf?'работи'+(j.ltlast?', последни данни '+j.ltlast:'')+(j.conf>j.at+6e4?' (потвърдено '+stamp(j.conf)+')':''):'чака потвърждение'));
+ if(j.notes)t.push('Бележка: '+j.notes);
+ if(j.photos.length)t.push('Снимки: '+j.photos.length+' бр.');
+ return t.join('\n');
+}
+function openJv(id){
+ if(!S.jobs.has(id))return;
+ if(!S.vopen)lastFocus=document.activeElement;
+ S.vopen=id;$('jv').hidden=false;paneCls();$('v-delq').hidden=true;$('v-del').hidden=false;
+ fillJv();snapHot();setTimeout(()=>$('v-copy').focus(),0);
+}
+function closeJv(silent){S.vopen=null;$('jv').hidden=true;paneCls();snapHot();if(!silent&&lastFocus&&document.contains(lastFocus))lastFocus.focus()}
+function fillJv(){
+ const j=curJ();if(!j)return;
+ $('v-h').textContent=j.plate||'Работа';
+ $('v-sub').textContent=[bgDate(j.date)+(j.at?' '+hm(j.at):''),TYP[j.type],j.tech].filter(Boolean).join(' · ');
+ $('v-msg').textContent=jobMsg(j);
+ $('v-sent').checked=!!j.sent;$('v-sentd').textContent=j.sent?bgDate(j.sent):'';
+ $('v-car').hidden=!S.cars.has(j.car);
+ $('v-ph').innerHTML=photoFigs(j.photos,'v');
+ $('v-noph').hidden=!!j.photos.length;
+}
+async function getBlob(id){const r=await fetch(blobUrl(id));if(!r.ok)throw new Error('blob');return r.blob()}
+const fileSafe=s=>String(s||'').replace(/[^\p{L}\p{N}_-]+/gu,'')||'bez-nomer';
+async function savePhoto(j,i){
+ const p=j.photos[i];if(!p)return;
+ if(!S.dl){toast('Запазването не е достъпно тук — задръж пръст върху снимката.',0,1);return}
+ try{const b=await getBlob(p.id);await S.dl.save({filename:`${fileSafe(j.plate)}_${j.date}_${fileSafe(PHK[p.k])}_${i+1}.jpg`,data:b});toast('Снимката е запазена.')}
+ catch(e){if(e&&e.code==='declined')return;toast(e&&e.code==='host_unavailable'?'Това приложение не може да запазва файлове — отвори страницата в браузър.':'Снимката не може да се запази.',0,1)}
+}
+async function copyPhoto(j,i){
+ const p=j.photos[i];if(!p)return;
+ try{
+  const b=await getBlob(p.id),img=await loadImg(b),c=toCanvas(img,2000,0);
+  const png=await new Promise(r=>c.toBlob(r,'image/png'));
+  await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);
+  toast('Снимката е копирана — постави я във Viber.');
+ }catch(e){toast('Браузърът не позволи копиране на снимка — ползвай „Запази“.',0,1)}
+}
+async function downloadPack(j,btn){
+ if(!S.dl){copyText(jobMsg(j),'Изтеглянето не е достъпно тук — съобщението е копирано.');return}
+ btn.disabled=true;const lbl=btn.textContent;btn.textContent='Подготвя…';
+ const imgs=[];
+ for(const p of j.photos){try{const b=await getBlob(p.id);const u=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(b)});imgs.push(`<figure><img src="${u}" alt="${esc(PHK[p.k])}"><figcaption>${esc(PHK[p.k])}</figcaption></figure>`)}catch(e){imgs.push(`<p>${esc(PHK[p.k])}: снимката не можа да се вземе.</p>`)}}
+ const html=`<!DOCTYPE html><html lang="bg"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(j.plate)} ${esc(bgDate(j.date))}</title><style>body{font:16px/1.5 system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;color:#111}pre{white-space:pre-wrap;background:#f1f1ee;padding:14px;border-radius:6px}img{max-width:100%;border:1px solid #ccc;border-radius:6px}figure{margin:16px 0}</style><h1>${esc(j.plate)} — ${esc(bgDate(j.date))}</h1><pre>${esc(jobMsg(j))}</pre>${imgs.join('')}</html>`;
+ try{await S.dl.save({filename:`paket_${fileSafe(j.plate)}_${j.date}.html`,data:html});toast('Пакетът е изтеглен.')}
+ catch(e){if(!(e&&e.code==='declined'))toast(e&&e.code==='host_unavailable'?'Това приложение не може да запазва файлове — отвори страницата в браузър.':'Изтеглянето не успя.',0,1)}
+ finally{btn.disabled=false;btn.textContent=lbl}
+}
+function setSent(j,on){const b=clone(j);j.sent=on?today():'';persist('jobs/'+j.id,true);pushUndo(j.sent?'Отбелязано като изпратено':'Махната отметка за изпратено',[{p:'jobs/'+j.id,before:b}]);schedule()}
+
+/* ---------- import ---------- */
+const MODES={
+ cars:{h:'Внеси списък с коли',p:'Копирай колоните от Excel — рег. номер, IMEI, модел на устройството, SIM — и ги постави тук, или избери файла (.xlsx или .csv). Колите, които вече ги има, само се допълват.',f:['plate','imei','model','sim','make','vmodel','year','t1'],o:['imei','sim','model','make','year','t1','vmodel','plate'],re:['imei','sim','model','plate'],ph:'СВ1234АВ	352093081234567	FMB920	8935901234567890123'},
+ tanks:{h:'Внеси списък с резервоари',p:'Файл с рег. номер, марка и литри на резервоара. Ако в колоната с литрите пише „ел.“, колата се води електрическа. Съществуващите редове се обновяват.',f:['plate','make','t1','t2','note'],o:['t2','t1','make','note','plate'],re:['plate','t1'],ph:'СВ1234АВ	Волво	200'},
+ lt:{h:'Внеси данни от LocTracker',p:'Изтегли от LocTracker списъка с колите (Excel или CSV) и го избери тук, или копирай таблицата от екрана и я постави. Колите се търсят по номер и IMEI. Ако има колона с последните данни, светват само колите с данни от последните 2 дни.',f:['plate','imei','last'],o:['imei','last','plate'],re:['imei','plate','last'],ph:'CB1234AB	352093081234567	21.12.2026 14:05'}
+};
+const IN={plate:'Рег. номер',imei:'IMEI',model:'Модел на устройството',sim:'SIM карта',make:'Марка на колата',vmodel:'Модел на колата',year:'Година',t1:'Резервоар 1, литри',t2:'Резервоар 2, литри',note:'Бележка',last:'Последни данни (дата и час)'};
+const KW={imei:/imei/i,sim:/sim|gsm|телеф|phone|iccid|msisdn/i,model:/устройств|device|тракер|tracker|gps|телтон|teltonika/i,make:/марка|make|brand|производ/i,year:/година|year/i,t1:/резерв|tank|обем|литр/i,t2:/(резерв|tank).*2|втори/i,vmodel:/модел|model/i,note:/бележ|забел|коментар|note|comment|инфо/i,last:/последн|last|време|time|дата|date|updated|актуал|позиц|position|сигнал|signal/i,plate:/рег|номер|plate|reg|кола|автомоб|обект|object|vehicle|машин|name|име|превоз|unit/i};
+const RE={imei:/^\d{15}$/,sim:/^(\+?359|0)8\d{7,8}$|^89\d{16,18}F?$/i,model:/^(FM[A-Z]{0,2}\d{3,4}|TFT|TAT|GH)/i,plate:/^[ABEKMHOPCTYX]{1,2}\d{4}[ABEKMHOPCTYX]{2}/,t1:/^\d{2,4}([.,]\d+)?$|^ел/i,last:/\d{1,4}[.\/-]\d{1,2}[.\/-]\d{1,4}|^\d{1,2}:\d{2}|преди|ago|\d\s*(мин|min)/i};
+const norm=(k,v)=>k==='plate'?pkey(v):String(v??'').replace(/\s/g,'');
+function parseText(t){
+ t=String(t||'').replace(/^\uFEFF/,'');
+ const first=t.split(/\r?\n/).find(l=>l.trim())||'';
+ const d=first.includes('\t')?'\t':first.includes(';')?';':first.includes(',')?',':'\t';
+ const rows=[];let row=[],cell='',q=false;
+ for(let i=0;i<t.length;i++){const ch=t[i];
+  if(q){if(ch==='"'){if(t[i+1]==='"'){cell+='"';i++}else q=false}else cell+=ch}
+  else if(ch==='"'&&cell==='')q=true;
+  else if(ch===d){row.push(cell);cell=''}
+  else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&t[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell=''}
+  else cell+=ch}
+ row.push(cell);rows.push(row);
+ return rows.map(r=>r.map(c=>String(c).trim())).filter(r=>r.some(Boolean));
+}
+function guess(rows,mode){
+ const MD=MODES[mode],h=rows[0]||[],m={},used=new Set();let head=false;
+ for(const k of MD.f)m[k]=-1;
+ const looksData=c=>/^\+?\d{6,}$/.test(String(c).replace(/\s/g,''))||!!extractPlate(c)||RE.plate.test(pkey(c));
+ for(const k of MD.o){const i=h.findIndex((c,j)=>!used.has(j)&&c&&KW[k].test(c)&&!looksData(c));if(i>=0){m[k]=i;used.add(i);head=true}}
+ const bodyR=rows.slice(head?1:0,(head?1:0)+60),cols=Math.max(0,...rows.slice(0,60).map(r=>r.length));
+ const hits=(j,k)=>bodyR.filter(r=>RE[k].test(norm(k,r[j]))).length;
+ if(mode==='cars'&&m.vmodel>=0&&m.model<0&&hits(m.vmodel,'model')>=Math.max(1,bodyR.length*.3)){m.model=m.vmodel;m.vmodel=-1}
+ for(const k of MD.re)if(m[k]<0){let best=-1,bs=0;for(let j=0;j<cols;j++){if(used.has(j))continue;const s=hits(j,k);if(s>bs){bs=s;best=j}}if(best>=0&&bs>=Math.max(1,bodyR.length*.3)){m[k]=best;used.add(best)}}
+ if(m.plate<0&&cols&&!used.has(0)&&mode!=='lt'){m.plate=0;used.add(0)}
+ if(mode==='tanks'&&m.note<0){for(let j=0;j<cols;j++){if(used.has(j))continue;if(bodyR.some(r=>/[a-zа-я]{3,}\s+[a-zа-я]{2,}/i.test(String(r[j]??'')))){m.note=j;used.add(j);break}}}
+ return{head,m};
+}
+function setRows(rows,file){const g=guess(rows,S.imp.mode);Object.assign(S.imp,{rows,head:g.head,m:g.m,file:file||''});renderImp()}
+function readText(){setRows(parseText($('i-txt').value),'');$('i-fn').textContent=''}
+function impItems(){
+ const{rows,head,m,mode}=S.imp,out=[];
+ const g=(r,k)=>m[k]>=0?String(r[m[k]]??'').trim().slice(0,300):'';
+ const body=rows.slice(head?1:0);
+ if(mode==='lt'){
+  const ref=Date.now(),M=carMaps();
+  for(const r of body){const e=ltEval({cells:r,plate:g(r,'plate'),imei:g(r,'imei'),last:g(r,'last')},M,ref);out.push({...e,s:e.c?(e.ok?'ok':'old'):'none',row:r})}
+  return out;
+ }
+ if(mode==='tanks'){
+  const seen=new Set();
+  for(const r of body){
+   const plate=pkey(g(r,'plate')).slice(0,80),raw=g(r,'t1'),note=g(r,'note');
+   if(!plate||!RE.plate.test(plate)&&plate.length<5){out.push({plate,s:'skip'});continue}
+   if(seen.has(plate)){out.push({plate,s:'dup'});continue}seen.add(plate);
+   const el=/^ел/i.test(raw)||/електр/i.test(note);
+   const it={plate,make:g(r,'make').slice(0,80),t1:el?'':raw.replace(/\s/g,'').slice(0,20),t2:g(r,'t2').replace(/\s/g,'').slice(0,20),el,note,inCars:!!findCar(plate)};
+   const ex=S.tanks.get('p-'+plate);
+   out.push({...it,s:ex?'have':'new',ex});
+  }
+  return out;
+ }
+ const byP=new Map(),byI=new Map();for(const c of live()){if(pkey(c.plate))byP.set(pkey(c.plate),c);if(c.imei)byI.set(digits(c.imei),c)}
+ const seen=new Set();
+ for(const r of body){
+  const gg=k=>g(r,k).slice(0,80);
+  const it={plate:pkey(gg('plate')),imei:digits(gg('imei')),model:gg('model'),sim:digits(gg('sim')),make:gg('make'),vmodel:gg('vmodel'),year:gg('year'),t1:gg('t1')};
+  if(!it.plate&&!it.imei){out.push({...it,s:'skip'});continue}
+  const key=it.plate||'#'+it.imei;
+  if(seen.has(key)){out.push({...it,s:'dup'});continue}seen.add(key);
+  const ex=(it.plate&&byP.get(it.plate))||(it.imei&&byI.get(it.imei));
+  out.push({...it,s:ex?'have':'new',ex});
+ }
+ return out;
+}
+function renderImp(){
+ const{rows,head,m,mode}=S.imp,MD=MODES[mode];
+ $('i-head').checked=head;
+ const cols=Math.max(0,...rows.slice(0,60).map(r=>r.length));
+ const letter=j=>String.fromCharCode(65+(j%26))+(j>=26?Math.floor(j/26):'');
+ const opt=j=>{const h=head?rows[0][j]:'',v=(rows[head?1:0]||[])[j]||'';return`Колона ${letter(j)}${h?' — '+h:v?' (напр. '+v+')':''}`};
+ $('i-map').innerHTML=MD.f.map(k=>`<label>${IN[k]}<select data-im="${k}"><option value="-1">— няма —</option>${Array.from({length:cols},(_,j)=>`<option value="${j}" ${m[k]===j?'selected':''}>${esc(opt(j).slice(0,70))}</option>`).join('')}</select></label>`).join('');
+ const items=impItems(),go=$('i-go');
+ if(mode==='lt'){
+  const ok=items.filter(x=>x.s==='ok').length,old=items.filter(x=>x.s==='old').length,none=items.filter(x=>x.s==='none').length;
+  $('i-sum').textContent=rows.length?`Наши коли със свежи данни: ${ok} · със стари данни: ${old} · не са в нашия списък: ${none}`+(m.last<0?' · няма колона с последни данни — всяка намерена кола се брои за работеща':''):'';
+  const lbl={ok:'работи',old:'стари данни',none:'няма я при нас'};
+  $('i-prev').innerHTML=items.length?`<thead><tr><th>В ${esc(T())}</th><th>Наша кола</th><th>Последни данни</th><th></th></tr></thead><tbody>${items.slice(0,12).map(x=>`<tr><td>${esc(x.label)}</td><td>${esc(x.c?x.c.plate:'')}</td><td>${esc(x.last)}</td><td class="${x.s==='ok'?'':'mut'}">${lbl[x.s]}</td></tr>`).join('')}${items.length>12?`<tr><td colspan="4" class="mut">… и още ${items.length-12}</td></tr>`:''}</tbody>`:'';
+  go.disabled=!items.some(x=>x.c);go.textContent=items.some(x=>x.c)?`Отбележи ${plural(items.filter(x=>x.c).length,'кола','коли')}`:'Внеси';
+ }else if(mode==='tanks'){
+  const nw=items.filter(x=>x.s==='new').length,hv=items.filter(x=>x.s==='have').length,sk=items.filter(x=>x.s==='skip'||x.s==='dup').length,inC=items.filter(x=>x.inCars).length;
+  $('i-sum').textContent=rows.length?`Нови: ${nw} · Обновяват се: ${hv} · В списъка с колите: ${inC}${sk?` · Пропускам: ${sk}`:''}`:'';
+  $('i-prev').innerHTML=items.length?`<thead><tr><th>Рег. номер</th><th>Марка</th><th>Литри</th><th>Бележка</th></tr></thead><tbody>${items.slice(0,10).map(x=>`<tr><td>${esc(x.plate)}</td><td>${esc(x.make||'')}</td><td>${esc(x.el?'електрическа':[x.t1,x.t2].filter(Boolean).join(' + '))}</td><td>${esc((x.note||'').slice(0,60))}</td></tr>`).join('')}${items.length>10?`<tr><td colspan="4" class="mut">… и още ${items.length-10}</td></tr>`:''}</tbody>`:'';
+  go.disabled=!(nw||hv);go.textContent=nw||hv?`Внеси ${plural(nw+hv,'ред','реда')}`:'Внеси';
+ }else{
+  const nw=items.filter(x=>x.s==='new').length,hv=items.filter(x=>x.s==='have').length,sk=items.filter(x=>x.s==='skip'||x.s==='dup').length;
+  $('i-sum').textContent=rows.length?`Нови: ${nw} · Вече ги има: ${hv}${hv?' (попълвам само празните им полета)':''}${sk?` · Пропускам: ${sk}`:''}`:'';
+  const lbl={new:'нова',have:'вече я има',skip:'пропуска се',dup:'повторена'};
+  $('i-prev').innerHTML=items.length?`<thead><tr><th>Рег. номер</th><th>IMEI</th><th>Модел</th><th>SIM</th><th></th></tr></thead><tbody>${items.slice(0,10).map(x=>`<tr><td>${esc(x.plate)}</td><td>${esc(x.imei)}</td><td>${esc(x.model)}</td><td>${esc(x.sim)}</td><td class="${x.s==='new'?'':'mut'}">${lbl[x.s]}</td></tr>`).join('')}${items.length>10?`<tr><td colspan="5" class="mut">… и още ${items.length-10}</td></tr>`:''}</tbody>`:'';
+  go.disabled=!(nw||hv);go.textContent=nw||hv?`Внеси ${nw?plural(nw,'нова кола','нови коли'):''}${nw&&hv?' и ':''}${hv?'допълни '+hv:''}`:'Внеси';
+ }
+ snapHot();
+}
+function doImport(){
+ const mode=S.imp.mode,items=impItems();
+ if(mode==='lt'){
+  const{m}=S.imp,g=(r,k)=>m[k]>=0?String(r[m[k]]??'').trim():'';
+  const rows=items.map(x=>({cells:x.row,plate:g(x.row,'plate'),imei:g(x.row,'imei'),last:g(x.row,'last')}));
+  closeImp();clearImp();applyLt(rows,S.imp.file?'файл':'таблица');return;
+ }
+ const undoIt=[];let nw=0,up=0;
+ if(mode==='tanks'){
+  for(const x of items){if(x.s!=='new'&&x.s!=='have')continue;const id='p-'+x.plate;const b=x.ex?clone(x.ex):null;
+   const t=cleanTank({plate:x.plate,make:x.make||(x.ex&&x.ex.make)||'',t1:x.t1,t2:x.t2,el:x.el,note:x.note},id);if(x.ex){t.rev=x.ex.rev;up++}else nw++;
+   S.tanks.set(id,t);persist('tanks/'+id);undoIt.push({p:'tanks/'+id,before:b})}
+ }else{
+  const F8=['imei','model','sim','make','vmodel','year','t1'];
+  for(const x of items){
+   if(x.s==='new'){const o={plate:x.plate};for(const k of F8)o[k]=x[k];const c=newCar(o);addLog(c,'Внесена от списък');S.cars.set(c.id,c);persist('cars/'+c.id);undoIt.push({p:'cars/'+c.id,before:null});nw++}
+   else if(x.s==='have'){const c=x.ex,b=clone(c);let ch=false;for(const k of F8)if(x[k]&&!c[k]){c[k]=x[k];ch=true}if(!c.plate&&x.plate){c.plate=x.plate;ch=true}if(ch){addLog(c,'Допълнена от списък');persist('cars/'+c.id);undoIt.push({p:'cars/'+c.id,before:b});up++}}
+  }
+ }
+ closeImp();clearImp();
+ if(undoIt.length)pushUndo(mode==='tanks'?`Резервоари: нови ${nw}, обновени ${up}`:`Внесени ${nw} нови${up?', допълнени '+up:''}`,undoIt);else toast('Нищо ново за внасяне.');
+ schedule();
+}
+function clearImp(){S.imp={mode:S.imp.mode,rows:[],head:false,m:{},file:S.imp.file};$('i-txt').value='';$('i-fn').textContent='';$('i-file').value=''}
+function openImp(mode,text){
+ const MD=MODES[mode]||MODES.cars;mode=MODES[mode]?mode:'cars';
+ S.imp={mode,rows:[],head:false,m:{},file:''};
+ $('i-h').textContent=mode==='lt'?'Внеси данни от '+T():MD.h;$('i-p').textContent=MD.p;$('i-txt').placeholder=MD.ph;$('i-txt').value=text&&text.trim()?text:'';$('i-fn').textContent='';$('i-file').value='';
+ if($('imp').hidden)lastFocus=document.activeElement;
+ $('imp').hidden=false;paneCls();
+ if($('i-txt').value)readText();else renderImp();
+ setTimeout(()=>$('i-txt').focus(),0);snapHot();
+}
+function closeImp(){$('imp').hidden=true;paneCls();snapHot();if(lastFocus&&document.contains(lastFocus))lastFocus.focus()}
+function loadXlsx(){return window.XLSX?Promise.resolve(window.XLSX):new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=()=>window.XLSX?ok(window.XLSX):no();s.onerror=no;document.head.appendChild(s)})}
+const fmtDT=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+' '+pad2(d.getHours())+':'+pad2(d.getMinutes());
+async function readFile(f){
+ if(!f)return;
+ $('i-fn').textContent='Чете '+f.name+'…';
+ try{
+  if(/\.(xlsx|xls)$/i.test(f.name)){
+   const X=await loadXlsx();const wb=X.read(await f.arrayBuffer(),{type:'array',cellDates:true});
+   let best=[];for(const n of wb.SheetNames){const r=X.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''});if(r.length>best.length)best=r}
+   const rows=best.map(r=>r.map(v=>v instanceof Date?fmtDT(v):typeof v==='number'?(Number.isInteger(v)?String(v):String(v).replace('.',',')):String(v??'').trim())).filter(r=>r.some(Boolean));
+   setRows(rows,f.name);
+  }else{
+   const buf=await f.arrayBuffer();let t=new TextDecoder('utf-8').decode(buf);
+   if(t.includes(String.fromCharCode(65533))){try{t=new TextDecoder('windows-1251').decode(buf)}catch(e){}}
+   setRows(parseText(t),f.name);
+  }
+  $('i-txt').value='';
+  $('i-fn').textContent=`${f.name} — ${plural(S.imp.rows.length,'ред','реда')}`;
+ }catch(e){$('i-fn').textContent='Файлът не можа да се прочете. Отвори го в Excel, копирай колоните и ги постави тук.'}
+}
+
+/* ---------- export ---------- */
+function exportRows(){
+ return live().sort((a,b)=>pkey(a.plate).localeCompare(pkey(b.plate))).map(c=>{const t=tankOf(c);return{'Рег. номер':c.plate,'Статус':STL[stOf(c)],'Марка':c.make||(t&&t.make)||'','Модел':c.vmodel,'Година':c.year,'VIN':c.vin,'Резервоар 1, л':c.t1||(t&&t.t1)||'','Резервоар 2, л':c.t2||(t&&t.t2)||'','IMEI':c.imei,'Модел на устройството':c.model,'SIM':c.sim,'Завършена':bgDate(c.fin),'Работи в LocTracker от':c.ltok?stamp(c.ltok):'','Последни данни':c.lt?c.lt.last:'','Работи в архива':String([...S.jobs.values()].filter(j=>j.car===c.id).length),'Проблем':c.prob,'Бележки':c.notes,'Последна промяна':stamp(c.updated)}});
+}
+function table(sep){
+ const rows=exportRows();if(!rows.length)return'';
+ const h=Object.keys(rows[0]);
+ const cell=v=>{const s=String(v??'');if(sep==='\t')return s.replace(/[\t\r\n]+/g,' ');return/[;"\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
+ return[h.map(cell).join(sep),...rows.map(r=>h.map(k=>cell(r[k])).join(sep))].join(sep==='\t'?'\n':'\r\n');
+}
+async function copyText(txt,okMsg){
+ try{await navigator.clipboard.writeText(txt);toast(okMsg);return true}
+ catch(e){const ta=document.createElement('textarea');ta.value=txt;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(x){}ta.remove();toast(ok?okMsg:'Браузърът не позволи копиране — маркирай текста и го копирай ръчно.',0,!ok);return ok}
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+ const f=e.target.closest('[data-f]');
+ if(f){const v=f.dataset.f;S.f=(S.f===v&&v!=='all')?'all':v;if(f.dataset.clr||v==='all'){S.q='';$('q').value=''}schedule();snapHot();if(f.closest('#cnts'))$('listb').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'});return}
+ const im=e.target.closest('[data-imp]');if(im){openImp(im.dataset.imp);return}
+ const o=e.target.closest('[data-open]');if(o){openWz(o.dataset.open);return}
+ if(e.target.id==='add-q'){const p=pkey(S.q);if(!p)return;const ex=findCar(p);if(ex){openWz(ex.id);return}const c=newCar({plate:p});addLog(c,'Добавена ръчно');S.cars.set(c.id,c);persist('cars/'+c.id,true);pushUndo('Добавена '+p,[{p:'cars/'+c.id,before:null}]);S.q='';$('q').value='';openWz(c.id);return}
+ const man=e.target.closest('[data-man]');if(man){const c=cur();if(c)manualOk(c);return}
+});
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.dataset&&t.dataset.ltfile){const f=t.files[0];t.value='';if(f){openImp('lt');readFile(f)}return}
+ if(t.dataset&&t.dataset.ltph){const fs=[...t.files];t.value='';onLtPhotos(fs,'[data-ltst]');return}
+});
+$('atb').addEventListener('click',e=>{const tr=e.target.closest('tr[data-jid]');if(tr)openJv(tr.dataset.jid)});
+$('q').addEventListener('input',e=>{S.q=e.target.value;sst('q-st','');schedule();snapHot()});
+$('q').addEventListener('keydown',e=>{if(e.key==='Enter'){const r=listRows();if(r.length===1)openWz(r[0].id);else{const c=findCar(S.q);if(c)openWz(c.id)}}});
+$('pf').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';onPlatePhoto(f)});
+$('lt-file').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f){openImp('lt');readFile(f)}});
+$('lt-ph').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';onLtPhotos(fs,null)});
+$('lt-paste').addEventListener('click',()=>openImp('lt'));
+$('imp-cars').addEventListener('click',()=>openImp('cars'));
+$('imp-tanks').addEventListener('click',()=>openImp('tanks'));
+$('aq').addEventListener('input',e=>{S.aq=e.target.value;S.alim=100;schedule()});
+$('aflt').addEventListener('change',e=>{S.af=e.target.value;S.alim=100;schedule()});
+$('amore').addEventListener('click',()=>{S.alim+=200;schedule()});
+
+/* wizard events */
+$('w-x').addEventListener('click',()=>closeWz());
+$('w-next').addEventListener('click',onNext);
+$('w-back').addEventListener('click',onBack);
+$('w-tf').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';onTalonPhoto(f)});
+const S1={'w-make':'make','w-vmodel':'vmodel','w-year':'year','w-vin':'vin','w-t1':'t1','w-t2':'t2'};
+for(const[id,k]of Object.entries(S1))$(id).addEventListener('input',e=>{const c=cur();if(!c)return;let v=e.target.value;if(k==='vin')v=v.toUpperCase().trim();c[k]=v;persist('cars/'+c.id)});
+for(const[id,k]of Object.entries(S1))$(id).addEventListener('change',()=>{const c=cur();if(!c)return;addLog(c,`${({make:'Марка',vmodel:'Модел',year:'Година',vin:'VIN',t1:'Резервоар 1',t2:'Резервоар 2'})[k]}: ${c[k]||'—'}`);persist('cars/'+c.id)});
+$('ws2').addEventListener('click',e=>{const b=e.target.closest('[data-type]');if(!b)return;const c=cur();if(!c)return;const wz=ensureWz(c);if(wz.type!==b.dataset.type){wz.type=b.dataset.type;addLog(c,'Избрано: '+TYP[wz.type])}goStep(c,3)});
+$('w-cfg').addEventListener('change',e=>{const c=cur();if(!c||!c.wz)return;c.wz.cfg=e.target.checked?Date.now():0;addLog(c,(e.target.checked?'Отбелязано':'Махнато')+': рестартирана конфигурация');persist('cars/'+c.id,true);fillWz()});
+$('w-fota').addEventListener('change',e=>{const c=cur();if(!c||!c.wz)return;c.wz.fota=e.target.checked?Date.now():0;addLog(c,(e.target.checked?'Отбелязано':'Махнато')+': прехвърлено във FOTA');persist('cars/'+c.id,true);fillWz()});
+const WZF={'w-nsim':'nsim','w-dnsim':'nsim','w-dimei':'dimei','w-nimei':'nimei','w-nmodel':'nmodel','w-notes':'notes','w-tech':'tech'};
+for(const[id,k]of Object.entries(WZF))$(id).addEventListener('input',e=>{const c=cur();if(!c||!c.wz)return;let v=e.target.value;if(k==='nimei'||k==='dimei'||k==='nsim')v=digits(v);c.wz[k]=v;if(k==='tech'){prefs.tech=v.trim();savePrefs()}persist('cars/'+c.id);const st=c.wz.step;$('w-warn').textContent=warnFor(c,st).join(' ');if(st===3&&c.wz.type==='sim'){$('w-simok').checked=!!c.wz.nsim;$('li-sim').classList.toggle('d',!!c.wz.nsim)}});
+for(const id of ['w-sm1','w-sm2'])$(id).addEventListener('change',e=>{const c=cur();if(!c||!c.wz)return;c.wz.simm=e.target.value==='new'?'new':'same';if(c.wz.simm==='same')c.wz.nsim='';persist('cars/'+c.id,true);fillWz(true)});
+$('w-box').addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.scan)onScan(e.target)});
+$('w-sms').addEventListener('click',()=>{const t=smsText();if(t)copyText(t,'SMS командата е копирана.');else toast('Първо въведи сървъра и порта в „Настройки“ (долу на страницата).',0,1)});
+$('w-xf').addEventListener('change',async e=>{const fs=[...e.target.files];e.target.value='';const c=cur();if(!c)return;for(const f of fs){try{addPhoto(c.id,await shrink(f,1600),'ph')}catch(x){toast('Една от снимките не може да се отвори.',0,1)}}});
+$('d-copy').addEventListener('click',()=>{const j=S.wjob&&S.jobs.get(S.wjob);if(j)copyText(jobMsg(j),'Копирано — постави го във Viber. Не забравяй снимките.')});
+$('d-pack').addEventListener('click',e=>{const j=S.wjob&&S.jobs.get(S.wjob);if(j)downloadPack(j,e.currentTarget)});
+$('d-sent').addEventListener('change',e=>{const j=S.wjob&&S.jobs.get(S.wjob);if(j)setSent(j,e.target.checked)});
+$('d-ph').addEventListener('click',e=>{const j=S.wjob&&S.jobs.get(S.wjob);if(!j)return;const s=e.target.closest('[data-dsave]'),c=e.target.closest('[data-dcopy]');if(s)savePhoto(j,Number(s.dataset.dsave));if(c)copyPhoto(j,Number(c.dataset.dcopy))});
+$('d-new').addEventListener('click',()=>{const c=cur();if(c)restartWz(c)});
+const FIX={'f-plate':'plate','f-imei':'imei','f-model':'model','f-sim':'sim','f-prob':'prob','f-notes':'notes'};
+for(const[id,k]of Object.entries(FIX)){
+ $(id).addEventListener('input',e=>{const c=cur();if(!c)return;let v=e.target.value;if(k==='plate')v=v.toUpperCase().trim();c[k]=v;persist('cars/'+c.id);if(k==='plate')$('w-h').textContent=c.plate||'Без номер';schedule()});
+ $(id).addEventListener('change',()=>{const c=cur();if(!c)return;addLog(c,`Поправено — ${({plate:'рег. номер',imei:'IMEI',model:'модел на устройството',sim:'SIM',prob:'проблем',notes:'бележки'})[k]}: ${String(c[k]).slice(0,80)||'—'}`);persist('cars/'+c.id);fillWz()});
+}
+$('w-cancel').addEventListener('click',()=>{$('w-cancel').hidden=true;$('w-cancq').hidden=false;$('w-cancn').focus()});
+$('w-cancn').addEventListener('click',()=>{$('w-cancq').hidden=true;$('w-cancel').hidden=false});
+$('w-cancy').addEventListener('click',()=>{const c=cur();$('w-cancq').hidden=true;if(c)cancelWz(c)});
+$('f-del').addEventListener('click',()=>{$('f-del').hidden=true;$('f-delq').hidden=false;$('f-deln').focus()});
+$('f-deln').addEventListener('click',()=>{$('f-delq').hidden=true;$('f-del').hidden=false});
+$('f-dely').addEventListener('click',()=>{const c=cur();if(!c)return;const b=clone(c);closeWz(true);delObj('cars/'+c.id);pushUndo(`Изтрита ${b.plate||'кола'}`,[{p:'cars/'+b.id,before:b}]);$('q').focus()});
+
+/* job view events */
+$('v-x').addEventListener('click',()=>closeJv());
+$('v-copy').addEventListener('click',()=>{const j=curJ();if(j)copyText(jobMsg(j),'Копирано — постави го във Viber. Не забравяй снимките.')});
+$('v-pack').addEventListener('click',e=>{const j=curJ();if(j)downloadPack(j,e.currentTarget)});
+$('v-sent').addEventListener('change',e=>{const j=curJ();if(j)setSent(j,e.target.checked)});
+$('v-ph').addEventListener('click',e=>{const j=curJ();if(!j)return;const s=e.target.closest('[data-vsave]'),c=e.target.closest('[data-vcopy]');if(s)savePhoto(j,Number(s.dataset.vsave));if(c)copyPhoto(j,Number(c.dataset.vcopy))});
+$('v-car').addEventListener('click',()=>{const j=curJ();if(!j)return;closeJv(true);openWz(j.car)});
+$('v-del').addEventListener('click',()=>{$('v-del').hidden=true;$('v-delq').hidden=false;$('v-deln').focus()});
+$('v-deln').addEventListener('click',()=>{$('v-delq').hidden=true;$('v-del').hidden=false;$('v-del').focus()});
+$('v-dely').addEventListener('click',()=>{const j=curJ();if(!j)return;const b=clone(j);closeJv(true);delObj('jobs/'+j.id);pushUndo('Работата е изтрита от архива',[{p:'jobs/'+b.id,before:b}])});
+
+/* import, settings */
+$('i-x').addEventListener('click',closeImp);
+$('i-txt').addEventListener('input',readText);
+$('i-file').addEventListener('change',e=>readFile(e.target.files[0]));
+$('i-head').addEventListener('change',e=>{S.imp.head=e.target.checked;renderImp()});
+$('i-map').addEventListener('change',e=>{const k=e.target.dataset.im;if(!k)return;S.imp.m[k]=Number(e.target.value);renderImp()});
+$('i-go').addEventListener('click',doImport);
+const closers={wz:()=>closeWz(),imp:closeImp,jv:()=>closeJv()};
+for(const id of Object.keys(closers))$(id).addEventListener('click',e=>{if(e.target===$(id))closers[id]()});
+const SETF={'s-from':'from','s-to':'to','s-dom':'dom','s-port':'port','s-proto':'proto'};
+for(const[id,k]of Object.entries(SETF))$(id).addEventListener(id==='s-proto'?'change':'input',e=>{const v=e.target.value;S.set[k]=k==='proto'?(v==='UDP'?'UDP':'TCP'):v;persist(SET_P);schedule()});
+$('s-tech').addEventListener('input',e=>{prefs.tech=e.target.value.trim();savePrefs()});
+$('sms-l').addEventListener('input',renderSms);$('sms-p').addEventListener('input',renderSms);
+$('sms-c').addEventListener('click',()=>{const t=smsText();if(t)copyText(t,'Командата е копирана.')});
+$('csv').addEventListener('click',async()=>{
+ const t=table(';');if(!t){toast('Още няма коли за изтегляне.');return}
+ if(!S.dl){copyText(table('\t'),'Изтеглянето не е достъпно тук — таблицата е копирана, постави я в Excel.');return}
+ try{await S.dl.save({filename:`transfer_loctracker_${today()}.csv`,data:String.fromCharCode(65279)+t+'\r\n'});toast('Файлът е изтеглен.')}
+ catch(e){const k=e&&e.code;if(k==='declined')return;toast('Изтеглянето не успя — ползвай „Копирай таблицата“.',0,1)}
+});
+$('copy').addEventListener('click',()=>{const t=table('\t');if(!t){toast('Още няма коли.');return}copyText(t,'Таблицата е копирана — постави я в Excel.')});
+$('t-undo').addEventListener('click',()=>{$('toast').hidden=true;undo()});
+$('r-f').addEventListener('change',()=>{schedule();snapHot()});
+$('r-num').addEventListener('change',()=>{schedule();snapHot()});
+$('r-dl').addEventListener('click',async()=>{if(!(await saveFile(`spravka_napraveni_${today()}.html`,repHtml(),'Справката е изтеглена — прати файла по Viber или имейл.')))copyText(repText(),'Изтеглянето не е достъпно тук — справката е копирана като текст.')});
+$('r-copy').addEventListener('click',()=>copyText(repText(),'Справката е копирана — постави я във Viber.'));
+$('r-csv').addEventListener('click',async()=>{if(!(await saveFile(`spravka_napraveni_${today()}.csv`,String.fromCharCode(65279)+repCsv()+'\r\n','Файлът е изтеглен — отвори го с Excel.')))copyText(repCsv().replace(/;/g,'\t'),'Изтеглянето не е достъпно тук — таблицата е копирана, постави я в Excel.')});
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'){if(!$('imp').hidden)closeImp();else if(!$('jv').hidden)closeJv();else if(!$('wz').hidden)closeWz()}
+ if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)&&S.undo.length){e.preventDefault();undo()}
+});
+addEventListener('claude:export',e=>{if(e.detail&&e.detail.setRows){e.detail.setRows('#list',exportRows());e.detail.setRows('#rtbl',repRows().map(r=>({'Рег. номер':r.plate,'Автомобил':r.veh,'Какво е направено':r.what,'Дата':r.date,[T()]:r.lt})));e.detail.setRows('#atbl',[...S.jobs.values()].sort((a,b)=>b.at-a.at).map(j=>({'Дата':bgDate(j.date)+' '+(j.at?hm(j.at):''),'Рег. номер':j.plate,'Какво':TYP[j.type],'Старо → ново':jobDiff(j),'Техник':j.tech,[T()]:j.conf?'работи':'чака потвърждение','Поддръжка':j.sent?bgDate(j.sent):'не е изпратено','Съобщение':jobMsg(j)})))}});
+
+/* ---------- boot ---------- */
+$('models').innerHTML=MODELS.map(m=>`<option value="${m}">`).join('');
+const hot=window.claude&&window.claude.hot;
+function snapHot(){try{hot&&hot.snapshot&&hot.snapshot(()=>({open:S.open,vopen:S.vopen,q:S.q,f:S.f,rf:$('r-f').value,rnum:$('r-num').checked,imp:$('imp').hidden?null:{mode:S.imp.mode,text:$('i-txt').value}}))}catch(e){}}
+function start(d){
+ d=d||{};
+ if(typeof d.q==='string'){S.q=d.q;$('q').value=d.q}
+ if(typeof d.f==='string'&&['all','ok','wait','prog','new'].includes(d.f))S.f=d.f;
+ if(['all','ok','wait'].includes(d.rf))$('r-f').value=d.rf;
+ if(d.rnum===true)$('r-num').checked=true;
+ S.want={open:typeof d.open==='string'?d.open:null,vopen:typeof d.vopen==='string'?d.vopen:null,imp:d.imp&&typeof d.imp==='object'&&MODES[d.imp.mode]?{mode:d.imp.mode,text:typeof d.imp.text==='string'?d.imp.text:''}:null};
+ renderAll();
+ const use=n=>window.claude&&window.claude.use?Promise.resolve(window.claude.use(n)).catch(()=>null):Promise.resolve(null);
+ let n=0;
+ const go=()=>{
+  if(!(window.claude&&window.claude.use)&&++n<30){setTimeout(go,100);return}
+  use('db').then(db=>db?startDb(db):startLocal());
+  use('downloads').then(dl=>{S.dl=dl});
+  use('assets').then(a=>{S.assets=a;if(S.open)fillWz()});
+  use('sample').then(async sm=>{S.sample=sm;if(sm){try{const l=await sm.limits();S.simg=!!(l&&l.images)}catch(e){S.simg=false}}});
+ };
+ go();
+}
+if(hot&&hot.ready)hot.ready(start);else start(hot&&hot.data||{});
+}
+</script>
+</body>
+</html>
