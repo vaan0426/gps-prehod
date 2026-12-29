@@ -155,6 +155,12 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 .radio{display:grid;gap:8px}
 .radio label{display:flex;gap:10px;align-items:center;border:2px solid var(--pl);border-radius:8px;padding:10px 12px;min-height:52px;color:var(--ink);font-size:16px;font-weight:700;cursor:pointer}
 .radio label:has(input:checked){border-color:var(--ln);background:var(--pl2)}
+.ltchk{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}
+.ltchk li{display:flex;gap:10px;align-items:baseline;font-size:16px;flex-wrap:wrap}
+.ltchk li span{flex:none;width:26px;height:26px;border-radius:50%;display:inline-grid;place-items:center;font-weight:800;font-size:15px;align-self:center}
+.ltchk li.y span{background:var(--ok);color:var(--bg)}
+.ltchk li.n span{background:var(--pl);color:var(--mut)}
+.ltchk li.n{color:var(--mut)}
 .light{display:flex;gap:16px;align-items:center;border:2px solid var(--pl);border-radius:12px;padding:16px;margin:4px 0 12px}
 .light i{width:58px;height:58px;border-radius:50%;background:var(--pl);flex:none;border:4px solid var(--mut)}
 .light b{display:block;font-size:22px;font-weight:800;line-height:1.15}
@@ -563,7 +569,8 @@ function cleanWz(d){
  const pv=d.pv&&typeof d.pv==='object'?{fin:isD(d.pv.fin)?d.pv.fin:'',finAt:num(d.pv.finAt),ltok:num(d.pv.ltok),conf:num(d.pv.conf)}:null;
  return{type:d.type==='sim'||d.type==='dev'?d.type:'',step:Math.min(4,Math.max(1,Math.round(num(d.step))||1)),at:num(d.at),cfg:num(d.cfg),fota:num(d.fota),nsim:s80(d.nsim),dimei:s80(d.dimei),nimei:s80(d.nimei),nmodel:s80(d.nmodel),simm:d.simm==='new'?'new':'same',notes:str(d.notes),tech:s80(d.tech),photos:cleanPh(d.photos),pv};
 }
-function cleanLt(d){if(!d||typeof d!=='object')return null;return{at:num(d.at),ok:!!d.ok,when:num(d.when),last:s80(d.last),src:s80(d.src),imei:s80(d.imei)}}
+function cleanLtD(x){if(!x||typeof x!=='object')return null;const nn=v=>typeof v==='number'&&isFinite(v)?v:null;const ta=x.tacho&&typeof x.tacho==='object'?{st:nn(x.tacho.st),drv:s80(x.tacho.drv),t:num(x.tacho.t)}:null;const co=x.cons&&typeof x.cons==='object'?{l100:nn(x.cons.l100),used:nn(x.cons.used),km:nn(x.cons.km),src:s80(x.cons.src),days:num(x.cons.days),at:num(x.cons.at),err:!!x.cons.err}:null;return{dev:s80(x.dev),odo:nn(x.odo),fuel:nn(x.fuel),tacho:ta,cons:co}}
+function cleanLt(d){if(!d||typeof d!=='object')return null;return{at:num(d.at),ok:!!d.ok,when:num(d.when),last:s80(d.last),src:s80(d.src),imei:s80(d.imei),d:cleanLtD(d.d)}}
 function cleanCar(d,id){
  d=d||{};
  const log=Array.isArray(d.log)?d.log.filter(x=>x&&typeof x.m==='string').slice(-80).map(x=>({t:num(x.t),m:x.m.slice(0,300)})):[];
@@ -810,7 +817,7 @@ function ltLight(c,box){
  else if(c.fin){cls='wait';t='Чака потвърждение';d=`Работата е завършена. Когато колата се види в ${T()}, ще светне в зелено сама — внеси данни от ${T()} тук или от началната страница.`}
  else{t='Още не се вижда в '+T();d=lt&&lt.at?`При последната проверка (${stamp(lt.at)}) ${lt.last?'последните данни бяха '+lt.last:'нямаше свежи данни'}.`:`Внеси файл или снимка от ${T()} — ако колата е там с данни, светва в зелено.`}
  const acts=ok?'':`<div class="ltacts"><span class="filebtn">Внеси файл от ${esc(T())}<input type="file" data-ltfile="1" accept=".xlsx,.xls,.csv,.txt" aria-label="Внеси файл от LocTracker"></span><span class="filebtn">Снимка на екрана<input type="file" data-ltph="1" accept="image/*" multiple aria-label="Снимка на екрана от LocTracker"></span><button type="button" data-man="1">Виждам я — работи</button></div><span class="sst" data-ltst="1"></span>`;
- const html=`<div class="light ${cls}" role="status"><i aria-hidden="true"></i><div><b>${esc(t)}</b><small>${esc(d)}</small></div></div>${acts}`;
+ const html=`<div class="light ${cls}" role="status"><i aria-hidden="true"></i><div><b>${esc(t)}</b><small>${esc(d)}</small></div></div>${ltChecks(c)}${acts}`;
  if(box.dataset.h!==html){box.innerHTML=html;box.dataset.h=html}
 }
 function carCard(c){
@@ -1134,7 +1141,7 @@ function ltEval(r,M,ref){
  const c=ltFind(r,M);
  const when=r.t?Number(r.t):parseWhen(r.last,ref);
  const ok=!!c&&r.online!==false&&(when?ref-when<=FRESH:true);
- return{c,when,ok,last:String(r.last||'').trim(),label:String(r.plate||r.name||(r.cells||[]).find(x=>extractPlate(x))||(r.cells||[])[0]||'').trim()};
+ return{r,c,when,ok,last:String(r.last||'').trim(),label:String(r.plate||r.name||(r.cells||[]).find(x=>extractPlate(x))||(r.cells||[])[0]||'').trim()};
 }
 function applyLt(rows,src,quiet){
  const ref=Date.now(),M=carMaps(),best=new Map(),none=[];
@@ -1143,7 +1150,8 @@ function applyLt(rows,src,quiet){
  for(const e of best.values()){
   const c=e.c,b=clone(c);
   if(e.ok)okN++;
-  c.lt={at:ref,ok:e.ok,when:e.when,last:e.last.slice(0,40)||(e.when?stamp(e.when):''),src,imei:''};
+  const pd=c.lt&&c.lt.d;
+  c.lt={at:ref,ok:e.ok,when:e.when,last:e.last.slice(0,40)||(e.when?stamp(e.when):''),src,imei:'',d:e.r&&e.r.dev!==undefined?cleanLtD({dev:e.r.dev,odo:e.r.odo,fuel:e.r.fuel,tacho:e.r.tacho,cons:pd&&pd.dev===String(e.r.dev)?pd.cons:null}):(pd||null)};
   if(e.ok&&!c.ltok){c.ltok=ref;newOk++;addLog(c,`Вижда се в ${T()}`+(e.last?' — последни данни '+e.last:'')+' ('+src+')');
    if(c.fin&&!c.conf&&!c.wz){c.conf=ref;conf++;const j=lastJob(c);if(j&&!j.conf){items.push({p:'jobs/'+j.id,before:clone(j)});j.conf=ref;j.ltlast=c.lt.last;persist('jobs/'+j.id)}}}
   items.push({p:'cars/'+c.id,before:b});persist('cars/'+c.id);
@@ -1167,9 +1175,32 @@ async function ltApi(quiet){
   const r=await fetch('/api/lt',{cache:'no-store',credentials:'same-origin'});const j=await r.json().catch(()=>({}));
   if(!r.ok){const m=j.detail||'Проверката в '+T()+' не успя.';st.hidden=false;st.textContent=m;if(!quiet)toast(m,0,1);return}
   const res=applyLt(Array.isArray(j.rows)?j.rows:[],'автоматично',quiet);
+  await ltCons();
   st.hidden=false;st.textContent=`Последна автоматична проверка: ${hm(Date.now())} · устройства в ${T()}: ${j.devices||0} · наши коли със свежи данни: ${res.okN}. Проверява се сама на всеки 10 минути, докато приложението е отворено.`;
  }catch(e){st.hidden=false;st.textContent='Няма връзка със сървъра — опитай пак.'}
  finally{ltBusy=false;b.disabled=false;b.textContent='Провери в '+T()+' сега'}
+}
+async function ltCons(){
+ // разход на гориво за 7 дни — само за колите в работа или направени; обновява се на 3 часа
+ const want=live().filter(c=>c.lt&&c.lt.d&&c.lt.d.dev&&(c.fin||c.wz||c.ltok)&&(!c.lt.d.cons||Date.now()-c.lt.d.cons.at>3*36e5)).slice(0,30);
+ if(!want.length)return;
+ try{
+  const r=await fetch('/api/lt/summary?devs='+encodeURIComponent(want.map(c=>c.lt.d.dev).join(';')),{cache:'no-store',credentials:'same-origin'});
+  if(!r.ok)return;const j=await r.json();const m=j&&j.sum||{};
+  for(const c of want){const v=m[c.lt.d.dev];if(!v)continue;c.lt.d.cons=cleanLtD({cons:v}).cons;persist('cars/'+c.id)}
+  schedule();
+ }catch(e){}
+}
+const TST={0:'почивка',1:'на разположение',2:'работа',3:'шофиране'};
+const fmtN=(v,d)=>v==null?'':Number(v).toLocaleString('bg-BG',{maximumFractionDigits:d||0});
+function ltChecks(c){
+ const d=c.lt&&c.lt.d;if(!d)return'';
+ const row=(ok,name,val,alt)=>`<li class="${ok?'y':'n'}"><span aria-hidden="true">${ok?'✓':'—'}</span><b>${esc(name)}</b> ${esc(ok?val:(alt||'няма данни'))}</li>`;
+ const ta=d.tacho,co=d.cons;
+ const tv=ta?[ta.st!=null&&TST[ta.st]?TST[ta.st]:'',ta.drv?'шофьор '+ta.drv:'',ta.t?'към '+stamp(ta.t):''].filter(Boolean).join(' · ')||'има връзка':'';
+ const cok=!!(co&&!co.err&&(co.l100!=null||co.used!=null));
+ const cv=cok?[co.l100!=null?fmtN(co.l100,1)+' л/100 км':'',co.used!=null?fmtN(co.used,0)+' л':'',co.km!=null?'за '+fmtN(co.km,0)+' км':'',co.src?'('+co.src+', '+co.days+' дни)':''].filter(Boolean).join(' · '):'';
+ return`<ul class="ltchk" aria-label="Данни от ${esc(T())}">${row(!!c.lt.when&&c.lt.ok,'Позиция',c.lt.last,c.lt.last?'стари данни: '+c.lt.last:'')}${row(d.odo!=null&&d.odo>0,'Одометър',fmtN(d.odo,0)+' км')}${row(d.fuel!=null&&d.fuel>0,'Гориво в резервоара',fmtN(d.fuel,0)+' л')}${row(!!ta,'Тахограф',tv)}${row(cok,'Разход на гориво',cv)}</ul>${co?'':`<p class="mut" style="font-size:14px;margin:0 0 8px">Разходът се зарежда при следващата проверка.</p>`}`;
 }
 function ltAuto(){if(ltOn&&!document.hidden&&Date.now()-(S.set.ltAt||0)>LT_EVERY-30e3)ltApi(true)}
 async function ltInit(){

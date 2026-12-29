@@ -457,7 +457,8 @@ def blob_get(bid: str, req: Request):
 LT_USER = os.environ.get('LT_USER', '').strip()
 LT_PASS = os.environ.get('LT_PASS', '').strip()
 LT_BASE = 'https://locator.lt/LoctrackerFieldService/REST/v1/'
-lt_cache = {'dev': (0, None), 'pos': (0, None)}
+lt_cache = {'dev': (0, None), 'pos': (0, None), 'tacho': (0, None)}
+lt_sum = {}  # номер на устройство -> (време, разход за 7 дни)
 lt_lock = threading.Lock()
 
 
@@ -465,9 +466,9 @@ class LtError(Exception):
     pass
 
 
-def lt_get(what):
+def lt_get(what, extra=''):
     import urllib.request, urllib.error
-    url = LT_BASE + quote(LT_USER, safe='') + '/' + what + '?password=' + quote(LT_PASS, safe='')
+    url = LT_BASE + quote(LT_USER, safe='') + '/' + what + '?password=' + quote(LT_PASS, safe='') + extra
     req = urllib.request.Request(url, headers={'Accept': 'application/json'})
     try:
         with urllib.request.urlopen(req, timeout=25) as r:
@@ -496,7 +497,18 @@ def lt_fetch():
         if pos is None or now - t > 60:
             pos = lt_get('positions').get('positions') or []
             lt_cache['pos'] = (now, pos)
-    return dev, pos
+        t, tacho = lt_cache['tacho']
+        if tacho is None or now - t > 60:
+            try:
+                tacho = lt_get('tachographs/state').get('tachographsState') or []
+            except LtError:
+                tacho = []  # без тахо модул LocTracker може да върне грешка; не спира проверката
+            lt_cache['tacho'] = (now, tacho)
+    return dev, pos, tacho
+
+
+def num_or_none(v):
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
 @app.get('/api/lt')
@@ -507,13 +519,17 @@ def lt_check(req: Request):
     if not (LT_USER and LT_PASS):
         return JSONResponse({'code': 'not_configured', 'detail': 'Връзката с LocTracker не е настроена.'}, status_code=404)
     try:
-        dev, pos = lt_fetch()
+        dev, pos, tacho = lt_fetch()
     except LtError as e:
         return JSONResponse({'code': 'unavailable', 'detail': str(e)}, status_code=502)
     last = {}
     for p in pos:
         if isinstance(p, dict) and p.get('deviceNumber') is not None:
             last[str(p['deviceNumber'])] = p
+    tmap = {}
+    for x in tacho:
+        if isinstance(x, dict) and x.get('deviceNumber') is not None:
+            tmap[str(x['deviceNumber'])] = x
     rows = []
     for d in dev:
         if not isinstance(d, dict):
@@ -530,9 +546,54 @@ def lt_check(req: Request):
             'online': None if t else False,
             'speed': p.get('speed'),
             'ign': p.get('ignitionState'),
+            'dev': num,
+            'odo': num_or_none(p.get('odometerValue')),
+            'fuel': num_or_none(p.get('fuelLevel')) if p.get('fuelLevel') is not None else (
+                (num_or_none(p.get('fuelLevelTank1')) or 0) + (num_or_none(p.get('fuelLevelTank2')) or 0) or None),
+            'tacho': lt_tacho(tmap.get(num), p),
         })
     return JSONResponse({'rows': rows, 'devices': len(dev), 'positions': len(pos), 'at': int(time.time() * 1000)},
                         headers={'Cache-Control': 'no-store'})
+
+
+def lt_tacho(x, p):
+    # тахо данни: състояние от tachographs/state или поне карта на шофьор в позицията
+    if isinstance(x, dict):
+        return {'st': x.get('status'), 'drv': str(x.get('driverName') or x.get('driverId') or '')[:60], 't': x.get('time') or 0}
+    if p.get('driver1ID') or p.get('driver1LastInsert'):
+        return {'st': None, 'drv': str(p.get('driver1ID') or '')[:60], 't': p.get('driver1LastInsert') or 0}
+    return None
+
+
+@app.get('/api/lt/summary')
+def lt_summary(req: Request, devs: str = ''):
+    # разход на гориво за последните 7 дни (отчет period-summary), по едно устройство; пази се 3 часа
+    u, err = need_api(req)
+    if err:
+        return err
+    if not (LT_USER and LT_PASS):
+        return JSONResponse({'code': 'not_configured'}, status_code=404)
+    want = [x for x in devs.split(';') if x and ID_RE.match(x)][:30]
+    now = time.time()
+    to = int(now * 1000)
+    out = {}
+    for dn in want:
+        t, v = lt_sum.get(dn, (0, None))
+        if v is None or now - t > 3 * 3600:
+            try:
+                r = lt_get('reports/period-summary/' + quote(dn, safe=''), f'&from={to - 7 * 86400000}&to={to}')
+                ps = ((r.get('periodSummaryReport') or {}).get('periodSummary')) or {}
+                can = bool(ps.get('canDataAvailable')) and ps.get('canFuelUsed') is not None
+                km = (ps.get('canDistance') if can else ps.get('gpsDistance')) or 0
+                v = {'l100': num_or_none(ps.get('canAverageFuelUsage') if can else ps.get('gpsAverageFuelUsage')),
+                     'used': num_or_none(ps.get('canFuelUsed') if can else ps.get('counterFuelUsed')),
+                     'km': round(km / 1000, 1) if isinstance(km, (int, float)) else None,
+                     'src': 'CAN' if can else 'GPS', 'days': 7, 'at': to}
+            except LtError:
+                v = {'err': 1, 'at': to}
+            lt_sum[dn] = (now - (3 * 3600 - 600) if v.get('err') else now, v)  # при грешка опитва пак след 10 мин
+        out[dn] = v
+    return {'sum': out}
 
 
 @app.get('/api/config')
