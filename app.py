@@ -807,6 +807,24 @@ def start_lt_loop():
         threading.Thread(target=lt_loop, daemon=True).start()
 
 
+@app.get('/api/tech.pdf')
+def tech_pdf(req: Request, lang: str = 'bg', all: int = 0):
+    # PDF за техниците: рег. номер и кои данни от LocTracker не идват
+    u, err = need_api(req)
+    if err:
+        return err
+    try:
+        import techpdf
+        d = get_db()
+        data = techpdf.build(d.all('cars'), d.all('tanks'), 'en' if lang == 'en' else 'bg', only_bad=not all)
+    except Exception as e:
+        return db_fail(e)
+    day = datetime.datetime.utcnow().strftime('%Y-%m-%d')
+    name = ('LocTracker-problems-' if lang == 'en' else 'LocTracker-problemi-') + day + '.pdf'
+    return Response(data, media_type='application/pdf',
+                    headers={'Content-Disposition': f'attachment; filename="{name}"', 'Cache-Control': 'no-store'})
+
+
 @app.get('/api/config')
 def config(req: Request):
     u, err = need_api(req)

@@ -272,6 +272,12 @@ body.pane .toast{bottom:92px}
    </table>
   </div>
   <p class="mut" id="wk-empty" hidden></p>
+  <div class="g2" style="align-items:end;margin-top:14px">
+   <label>Език на PDF<select id="wk-lang"><option value="bg">Български</option><option value="en">English</option></select></label>
+   <label class="ck" style="min-height:44px;align-items:center"><input type="checkbox" id="wk-all"> <span>Всички коли, не само тези с проблем</span></label>
+  </div>
+  <div class="acts" style="margin-top:12px"><button type="button" class="pri" id="wk-pdf">PDF за техниците</button></div>
+  <p class="note">PDF-ът е с рег. номер и какво не идва от LocTracker (позиция, одометър, гориво, тахограф, разход). Изтегли го и го прати по Viber или имейл.</p>
   <p class="note">Колата минава тук сама, щом се види в LocTracker с данни от последните 2 дни. Зелената отметка значи, че данните идват; сивото тире — че ги няма. Натисни номера, за да отвориш колата.</p>
  </div>
 </section>
@@ -1643,6 +1649,9 @@ $('r-f').addEventListener('change',()=>{schedule();snapHot()});
 $('r-num').addEventListener('change',()=>{schedule();snapHot()});
 $('r-dl').addEventListener('click',async()=>{if(!(await saveFile(`spravka_napraveni_${today()}.html`,repHtml(),'Справката е изтеглена — прати файла по Viber или имейл.')))copyText(repText(),'Изтеглянето не е достъпно тук — справката е копирана като текст.')});
 $('r-copy').addEventListener('click',()=>copyText(repText(),'Справката е копирана — постави я във Viber.'));
+try{$('wk-lang').value=localStorage.getItem('gps_pdf_lang')==='en'?'en':'bg'}catch(e){}
+$('wk-lang').addEventListener('change',()=>{try{localStorage.setItem('gps_pdf_lang',$('wk-lang').value)}catch(e){}});
+$('wk-pdf').addEventListener('click',()=>{const a=document.createElement('a');a.href='/api/tech.pdf?lang='+$('wk-lang').value+'&all='+($('wk-all').checked?1:0);a.download='';document.body.appendChild(a);a.click();a.remove();toast($('wk-lang').value==='en'?'PDF на английски се изтегля.':'PDF-ът се изтегля.',true)});
 $('r-csv').addEventListener('click',async()=>{if(!(await saveFile(`spravka_napraveni_${today()}.csv`,String.fromCharCode(65279)+repCsv()+'\r\n','Файлът е изтеглен — отвори го с Excel.')))copyText(repCsv().replace(/;/g,'\t'),'Изтеглянето не е достъпно тук — таблицата е копирана, постави я в Excel.')});
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){if(!$('imp').hidden)closeImp();else if(!$('jv').hidden)closeJv();else if(!$('wz').hidden)closeWz()}
