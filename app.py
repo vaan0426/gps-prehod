@@ -5,6 +5,7 @@
 #   SECRET_KEY     дълъг случаен низ за подписване на входа
 #   USERS          име:salt:hash;име2:salt:hash   (hash = pbkdf2_hmac sha256, 200000 пъти, hex)
 #   ANTHROPIC_API_KEY   по желание: включва четенето на талон/номер от снимка
+#   LT_USER, LT_PASS    по желание: потребител и парола за LocTracker API (автоматична проверка дали колата работи)
 import os, re, json, time, hmac, base64, hashlib, secrets, threading, datetime, html
 from urllib.parse import parse_qs, quote
 from fastapi import FastAPI, Request
@@ -364,14 +365,6 @@ def spravka_page(req: Request):
     return HTMLResponse(out, headers={'Cache-Control': 'no-store'})
 
 
-@app.get('/api/config')
-def config(req: Request):
-    u, err = need_api(req)
-    if err:
-        return err
-    return {'user': u, 'vision': bool(VISION_KEY)}
-
-
 @app.get('/api/sync')
 def sync(req: Request, since: int = 0):
     u, err = need_api(req)
@@ -456,6 +449,98 @@ def blob_get(bid: str, req: Request):
     if not r:
         return Response(status_code=404)
     return Response(r[1], media_type=r[0], headers={'Cache-Control': 'private, max-age=31536000, immutable'})
+
+
+# ---------------- LocTracker ----------------
+# Пита LocTracker кои устройства има и кога всяко е пратило последната си позиция.
+# Списъкът с устройства LocTracker позволява най-много веднъж на 5 минути, затова се пази 10 минути.
+LT_USER = os.environ.get('LT_USER', '').strip()
+LT_PASS = os.environ.get('LT_PASS', '').strip()
+LT_BASE = 'https://locator.lt/LoctrackerFieldService/REST/v1/'
+lt_cache = {'dev': (0, None), 'pos': (0, None)}
+lt_lock = threading.Lock()
+
+
+class LtError(Exception):
+    pass
+
+
+def lt_get(what):
+    import urllib.request, urllib.error
+    url = LT_BASE + quote(LT_USER, safe='') + '/' + what + '?password=' + quote(LT_PASS, safe='')
+    req = urllib.request.Request(url, headers={'Accept': 'application/json'})
+    try:
+        with urllib.request.urlopen(req, timeout=25) as r:
+            data = json.loads(r.read().decode('utf-8'))
+    except urllib.error.HTTPError as e:
+        try:
+            data = json.loads(e.read().decode('utf-8'))
+        except Exception:
+            raise LtError(f'LocTracker отговори с грешка {e.code}.')
+    except Exception:
+        raise LtError('LocTracker не отговаря.')
+    if not isinstance(data, dict) or data.get('status') not in (200, None):
+        d = data if isinstance(data, dict) else {}
+        raise LtError('LocTracker: ' + str(d.get('errorDescription') or d.get('errorCode') or 'грешка'))
+    return data
+
+
+def lt_fetch():
+    now = time.time()
+    with lt_lock:
+        t, dev = lt_cache['dev']
+        if dev is None or now - t > 600:
+            dev = lt_get('devices').get('devices') or []
+            lt_cache['dev'] = (now, dev)
+        t, pos = lt_cache['pos']
+        if pos is None or now - t > 60:
+            pos = lt_get('positions').get('positions') or []
+            lt_cache['pos'] = (now, pos)
+    return dev, pos
+
+
+@app.get('/api/lt')
+def lt_check(req: Request):
+    u, err = need_api(req)
+    if err:
+        return err
+    if not (LT_USER and LT_PASS):
+        return JSONResponse({'code': 'not_configured', 'detail': 'Връзката с LocTracker не е настроена.'}, status_code=404)
+    try:
+        dev, pos = lt_fetch()
+    except LtError as e:
+        return JSONResponse({'code': 'unavailable', 'detail': str(e)}, status_code=502)
+    last = {}
+    for p in pos:
+        if isinstance(p, dict) and p.get('deviceNumber') is not None:
+            last[str(p['deviceNumber'])] = p
+    rows = []
+    for d in dev:
+        if not isinstance(d, dict):
+            continue
+        num = str(d.get('number') or '')
+        p = last.get(num) or {}
+        t = p.get('time')
+        rows.append({
+            'plate': d.get('registrationNumber') or '',
+            'name': d.get('name') or '',
+            'imei': num if re.fullmatch(r'\d{15}', num) else '',
+            'cells': [d.get('registrationNumber') or '', d.get('name') or '', num],
+            't': int(t) if isinstance(t, (int, float)) else 0,
+            'online': None if t else False,
+            'speed': p.get('speed'),
+            'ign': p.get('ignitionState'),
+        })
+    return JSONResponse({'rows': rows, 'devices': len(dev), 'positions': len(pos), 'at': int(time.time() * 1000)},
+                        headers={'Cache-Control': 'no-store'})
+
+
+@app.get('/api/config')
+def config(req: Request):
+    u, err = need_api(req)
+    if err:
+        return err
+    return {'user': u, 'vision': bool(VISION_KEY), 'lt': bool(LT_USER and LT_PASS)}
 
 
 @app.post('/api/vision')

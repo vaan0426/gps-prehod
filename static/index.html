@@ -244,7 +244,9 @@ body.pane .toast{bottom:92px}
    <span class="filebtn pri">Внеси файл от LocTracker<input type="file" id="lt-file" accept=".xlsx,.xls,.csv,.txt" aria-label="Внеси файл от LocTracker"></span>
    <span class="filebtn">Снимка на екрана от LocTracker<input type="file" id="lt-ph" accept="image/*" multiple aria-label="Снимка на екрана от LocTracker"></span>
    <button type="button" id="lt-paste">Постави таблица</button>
+   <button type="button" id="lt-api" class="okb" hidden>Провери в LocTracker сега</button>
   </div>
+  <p class="note" id="lt-api-st" hidden></p>
   <p class="note">Изтегли от LocTracker списъка с колите (Excel) или снимай екрана със списъка. Колата светва в зелено, когато се намери по номер или IMEI и има данни от последните 2 дни. Колите, завършени без потвърждение, се отбелязват сами.</p>
   <div class="ltres" id="lt-res" hidden></div>
  </div>
@@ -685,6 +687,7 @@ function startDb(db){
 }
 function afterLoad(){
  fillSettings();
+ if(S.mode==='db')setTimeout(ltInit,500);
  const w=S.want||{};S.want=null;
  if(w.open&&S.cars.has(w.open))openWz(w.open);
  if(w.vopen&&S.jobs.has(w.vopen))openJv(w.vopen);
@@ -1129,11 +1132,11 @@ function ltFind(r,M){
 }
 function ltEval(r,M,ref){
  const c=ltFind(r,M);
- const when=parseWhen(r.last,ref);
+ const when=r.t?Number(r.t):parseWhen(r.last,ref);
  const ok=!!c&&r.online!==false&&(when?ref-when<=FRESH:true);
  return{c,when,ok,last:String(r.last||'').trim(),label:String(r.plate||r.name||(r.cells||[]).find(x=>extractPlate(x))||(r.cells||[])[0]||'').trim()};
 }
-function applyLt(rows,src){
+function applyLt(rows,src,quiet){
  const ref=Date.now(),M=carMaps(),best=new Map(),none=[];
  for(const r of rows){const e=ltEval(r,M,ref);if(!e.c){if(e.label)none.push(e.label);continue}const p=best.get(e.c.id);if(!p||(!p.ok&&e.ok)||(p.ok===e.ok&&e.when>p.when))best.set(e.c.id,e)}
  const items=[];let okN=0,newOk=0,conf=0;
@@ -1151,9 +1154,29 @@ function applyLt(rows,src){
  if(items.length)S.undo.push({label:'Внесени данни от '+T(),items});
  const res=$('lt-res');res.hidden=false;
  res.textContent=`Прочетени ${plural(rows.length,'ред','реда')} от ${T()} (${src}): намерени ${plural(best.size,'наша кола','наши коли')}, от тях ${okN} със свежи данни.`+(newOk?` Светнаха в зелено: ${newOk}`+(conf?`, от тях ${conf} чакаха потвърждение.`:'.'):' Няма нови за отбелязване.')+(none.length?` Не са в нашия списък: ${none.length}${none.length<=12?' ('+none.join(', ')+')':''}.`:'');
- toast(newOk?`Светнаха в зелено: ${plural(newOk,'кола','коли')}.`:`Данните са внесени — няма нови коли за отбелязване.`,true);
+ if(!quiet||newOk)toast(newOk?`Светнаха в зелено: ${plural(newOk,'кола','коли')}.`:`Данните са внесени — няма нови коли за отбелязване.`,true);
  schedule();
  return{newOk,okN,found:best.size};
+}
+/* автоматична проверка през сървъра (LocTracker API) */
+const LT_EVERY=10*60e3;let ltOn=false,ltBusy=false;
+async function ltApi(quiet){
+ if(ltBusy||!ltOn||S.mode!=='db'||!allLoaded())return;
+ ltBusy=true;const b=$('lt-api'),st=$('lt-api-st');b.disabled=true;b.textContent='Проверява…';
+ try{
+  const r=await fetch('/api/lt',{cache:'no-store',credentials:'same-origin'});const j=await r.json().catch(()=>({}));
+  if(!r.ok){const m=j.detail||'Проверката в '+T()+' не успя.';st.hidden=false;st.textContent=m;if(!quiet)toast(m,0,1);return}
+  const res=applyLt(Array.isArray(j.rows)?j.rows:[],'автоматично',quiet);
+  st.hidden=false;st.textContent=`Последна автоматична проверка: ${hm(Date.now())} · устройства в ${T()}: ${j.devices||0} · наши коли със свежи данни: ${res.okN}. Проверява се сама на всеки 10 минути, докато приложението е отворено.`;
+ }catch(e){st.hidden=false;st.textContent='Няма връзка със сървъра — опитай пак.'}
+ finally{ltBusy=false;b.disabled=false;b.textContent='Провери в '+T()+' сега'}
+}
+function ltAuto(){if(ltOn&&!document.hidden&&Date.now()-(S.set.ltAt||0)>LT_EVERY-30e3)ltApi(true)}
+async function ltInit(){
+ try{const r=await fetch('/api/config',{cache:'no-store',credentials:'same-origin'});const c=await r.json();ltOn=!!(c&&c.lt)}catch(e){ltOn=false}
+ $('lt-api').hidden=!ltOn;$('lt-api').textContent='Провери в '+T()+' сега';
+ if(!ltOn)return;
+ ltAuto();setInterval(ltAuto,60e3);document.addEventListener('visibilitychange',ltAuto);
 }
 async function onLtPhotos(files,stId){
  files=[...files||[]];if(!files.length)return;
@@ -1483,6 +1506,7 @@ $('pf').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='
 $('lt-file').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f){openImp('lt');readFile(f)}});
 $('lt-ph').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';onLtPhotos(fs,null)});
 $('lt-paste').addEventListener('click',()=>openImp('lt'));
+$('lt-api').addEventListener('click',()=>ltApi(false));
 $('imp-cars').addEventListener('click',()=>openImp('cars'));
 $('imp-tanks').addEventListener('click',()=>openImp('tanks'));
 $('aq').addEventListener('input',e=>{S.aq=e.target.value;S.alim=100;schedule()});
