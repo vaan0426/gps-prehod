@@ -596,6 +596,217 @@ def lt_summary(req: Request, devs: str = ''):
     return {'sum': out}
 
 
+
+# ---------- автоматично отбелязване от сървъра ----------
+# Сам проверява на всеки 10 минути, докато сървърът е буден. Събужда го и GitHub Actions на 30 минути.
+# Колата със свежа позиция (до 48 ч) става „работи“, завършената смяна се потвърждава,
+# а одометърът, горивото, тахографът и разходът се пазят в car.lt.d.
+FRESH_MS = 48 * 3600 * 1000
+LAT = {'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'У': 'Y', 'Х': 'X'}
+PLATE_RE = re.compile(r'(^|[^A-Z0-9])([ABEKMHOPCTYX]{1,2})[\s-]?(\d{4})[\s-]?([ABEKMHOPCTYX]{2})(?![A-Z0-9])')
+apply_lock = threading.Lock()
+last_apply = {'at': 0, 'res': None}
+
+
+def pkey(x):
+    t = re.sub(r'[\s.\-]', '', str(x or '').upper())
+    return ''.join(LAT.get(ch, ch) for ch in t)
+
+
+def extract_plate(x):
+    t = ''.join(LAT.get(ch, ch) for ch in str(x or '').upper())
+    m = PLATE_RE.search(t)
+    return m.group(2) + m.group(3) + m.group(4) if m else ''
+
+
+def sofia_stamp(ms):
+    try:
+        from zoneinfo import ZoneInfo
+        d = datetime.datetime.fromtimestamp(ms / 1000, ZoneInfo('Europe/Sofia'))
+        n = datetime.datetime.now(ZoneInfo('Europe/Sofia'))
+    except Exception:
+        d = datetime.datetime.utcfromtimestamp(ms / 1000) + datetime.timedelta(hours=2)
+        n = datetime.datetime.utcnow() + datetime.timedelta(hours=2)
+    hm = d.strftime('%H:%M')
+    if d.date() == n.date():
+        return 'днес ' + hm
+    return d.strftime('%d.%m') + ('.' + str(d.year) if d.year != n.year else '') + ' ' + hm
+
+
+def lt_rows():
+    dev, pos, tacho = lt_fetch()
+    last = {str(p['deviceNumber']): p for p in pos if isinstance(p, dict) and p.get('deviceNumber') is not None}
+    tmap = {str(x['deviceNumber']): x for x in tacho if isinstance(x, dict) and x.get('deviceNumber') is not None}
+    rows = []
+    for d in dev:
+        if not isinstance(d, dict):
+            continue
+        n = str(d.get('number') or '')
+        p = last.get(n) or {}
+        t = p.get('time') if isinstance(p.get('time'), (int, float)) else 0
+        fuel = num_or_none(p.get('fuelLevel'))
+        if fuel is None:
+            f = (num_or_none(p.get('fuelLevelTank1')) or 0) + (num_or_none(p.get('fuelLevelTank2')) or 0)
+            fuel = f or None
+        rows.append({'cells': [d.get('registrationNumber') or '', d.get('name') or '', n], 'dev': n, 't': int(t or 0),
+                     'odo': num_or_none(p.get('odometerValue')), 'fuel': fuel, 'tacho': lt_tacho(tmap.get(n), p)})
+    return rows, len(dev)
+
+
+def lt_cons_for(devnums):
+    now = time.time()
+    to = int(now * 1000)
+    out = {}
+    for dn in devnums[:30]:
+        t, v = lt_sum.get(dn, (0, None))
+        if v is None or now - t > 3 * 3600:
+            try:
+                r = lt_get('reports/period-summary/' + quote(dn, safe=''), f'&from={to - 7 * 86400000}&to={to}')
+                ps = ((r.get('periodSummaryReport') or {}).get('periodSummary')) or {}
+                can = bool(ps.get('canDataAvailable')) and ps.get('canFuelUsed') is not None
+                km = (ps.get('canDistance') if can else ps.get('gpsDistance')) or 0
+                v = {'l100': num_or_none(ps.get('canAverageFuelUsage') if can else ps.get('gpsAverageFuelUsage')),
+                     'used': num_or_none(ps.get('canFuelUsed') if can else ps.get('counterFuelUsed')),
+                     'km': round(km / 1000, 1) if isinstance(km, (int, float)) else None,
+                     'src': 'CAN' if can else 'GPS', 'days': 7, 'at': to}
+            except LtError:
+                v = {'err': True, 'at': to}
+            lt_sum[dn] = (now - (3 * 3600 - 600) if v.get('err') else now, v)
+        out[dn] = v
+    return out
+
+
+def lt_apply(min_gap=120):
+    """Проверява в LocTracker и записва резултата. Връща кратък отчет."""
+    if not (LT_USER and LT_PASS):
+        raise LtError('Връзката с LocTracker не е настроена.')
+    if not apply_lock.acquire(timeout=60):
+        raise LtError('Проверката вече върви.')
+    try:
+        nowms = int(time.time() * 1000)
+        if last_apply['res'] and nowms - last_apply['at'] < min_gap * 1000:
+            return last_apply['res']
+        d = get_db()
+        rows, ndev = lt_rows()
+        cars = d.all('cars')
+        jobs = d.all('jobs')
+        byK, byI = {}, {}
+        for cid, c in cars.items():
+            if c.get('plate'):
+                byK[pkey(c['plate'])] = cid
+            im = re.sub(r'\D', '', str(c.get('imei') or ''))
+            if len(im) == 15:
+                byI[im] = cid
+        best, not_ours = {}, 0
+        for r in rows:
+            cid = None
+            for x in r['cells']:
+                k = pkey(x)
+                if k and k in byK:
+                    cid = byK[k]; break
+            if not cid:
+                for x in r['cells']:
+                    k = extract_plate(x)
+                    if k and k in byK:
+                        cid = byK[k]; break
+            if not cid:
+                for x in r['cells']:
+                    m = re.search(r'\d{15}', str(x))
+                    if m and m.group(0) in byI:
+                        cid = byI[m.group(0)]; break
+            if not cid:
+                not_ours += 1
+                continue
+            r['ok'] = bool(r['t']) and nowms - r['t'] <= FRESH_MS
+            b = best.get(cid)
+            if not b or (not b['ok'] and r['ok']) or (b['ok'] == r['ok'] and r['t'] > b['t']):
+                best[cid] = r
+        # разход за колите, които работят, чакат или са в процес
+        want = []
+        for cid, r in best.items():
+            c = cars[cid]
+            if r['ok'] or c.get('fin') or c.get('wz') or c.get('ltok'):
+                want.append(r['dev'])
+        cons = lt_cons_for(want) if want else {}
+        ok_n = new_ok = conf_n = 0
+        for cid, r in best.items():
+            c = cars[cid]
+            old = c.get('lt') if isinstance(c.get('lt'), dict) else {}
+            od = old.get('d') if isinstance(old.get('d'), dict) else {}
+            dd = {'dev': r['dev'], 'odo': r['odo'], 'fuel': r['fuel'], 'tacho': r['tacho'],
+                  'cons': cons.get(r['dev']) or (od.get('cons') if od.get('dev') == r['dev'] else None)}
+            last = sofia_stamp(r['t']) if r['t'] else ''
+            if r['ok']:
+                ok_n += 1
+            changed = (old.get('ok') != r['ok'] or old.get('when') != r['t'] or od != dd or nowms - (old.get('at') or 0) > 3600 * 1000)
+            c['lt'] = {'at': nowms, 'ok': r['ok'], 'when': r['t'], 'last': last, 'src': 'автоматично', 'imei': '', 'd': dd}
+            if r['ok'] and not c.get('ltok'):
+                changed = True
+                new_ok += 1
+                c['ltok'] = nowms
+                log = c.get('log') if isinstance(c.get('log'), list) else []
+                log.append({'t': nowms, 'm': f'Вижда се в LocTracker — последни данни {last} (автоматично)'})
+                c['log'] = log[-80:]
+                if c.get('fin') and not c.get('conf') and not c.get('wz'):
+                    c['conf'] = nowms
+                    conf_n += 1
+                    mine = [(j.get('at') or 0, jid) for jid, j in jobs.items() if j.get('car') == cid]
+                    if mine:
+                        jid = max(mine)[1]
+                        j = jobs[jid]
+                        if not j.get('conf'):
+                            j['conf'] = nowms
+                            j['ltlast'] = last
+                            j['updated'] = nowms
+                            j['rev'] = (j.get('rev') or 0) + 1
+                            j['cid'] = 'server'
+                            d.put('jobs', jid, json.dumps(j, ensure_ascii=False, separators=(',', ':')))
+            if changed:
+                c['updated'] = nowms
+                c['rev'] = (c.get('rev') or 0) + 1
+                c['cid'] = 'server'
+                d.put('cars', cid, json.dumps(c, ensure_ascii=False, separators=(',', ':')))
+        meta = d.all('meta').get('settings') or {}
+        meta.update({'ltAt': nowms, 'ltN': ndev, 'ltM': len(best), 'ltOk': ok_n, 'ltSrc': 'автоматично',
+                     'updated': nowms, 'rev': (meta.get('rev') or 0) + 1, 'cid': 'server'})
+        d.put('meta', 'settings', json.dumps(meta, ensure_ascii=False, separators=(',', ':')))
+        res = {'devices': ndev, 'found': len(best), 'ok': ok_n, 'newOk': new_ok, 'conf': conf_n, 'notOurs': not_ours, 'at': nowms}
+        last_apply.update(at=nowms, res=res)
+        return res
+    finally:
+        apply_lock.release()
+
+
+@app.post('/api/lt/apply')
+def lt_apply_route(req: Request):
+    u, err = need_api(req, write=True)
+    if err:
+        return err
+    try:
+        return lt_apply()
+    except LtError as e:
+        return JSONResponse({'code': 'unavailable', 'detail': str(e)}, status_code=502)
+    except Exception:
+        return JSONResponse({'code': 'unavailable', 'detail': 'Проверката не успя.'}, status_code=503)
+
+
+def lt_loop():
+    time.sleep(20)
+    while True:
+        try:
+            if LT_USER and LT_PASS and DB_URL:
+                lt_apply(min_gap=300)
+        except Exception:
+            pass
+        time.sleep(600)
+
+
+@app.on_event('startup')
+def start_lt_loop():
+    if os.environ.get('LT_LOOP', '1') != '0':
+        threading.Thread(target=lt_loop, daemon=True).start()
+
+
 @app.get('/api/config')
 def config(req: Request):
     u, err = need_api(req)

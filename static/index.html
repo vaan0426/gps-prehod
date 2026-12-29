@@ -161,6 +161,9 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 .ltchk li.y span{background:var(--ok);color:var(--bg)}
 .ltchk li.n span{background:var(--pl);color:var(--mut)}
 .ltchk li.n{color:var(--mut)}
+#wktbl td{vertical-align:top}#wktbl small{display:block;color:var(--mut);font-size:14px}
+.wkc i{font-style:normal;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-weight:800;font-size:13px;margin-inline-end:6px;vertical-align:-3px}
+.wkc.y i{background:var(--ok);color:var(--bg)}.wkc.n{color:var(--mut)}.wkc.n i{background:var(--pl);color:var(--mut)}
 .light{display:flex;gap:16px;align-items:center;border:2px solid var(--pl);border-radius:12px;padding:16px;margin:4px 0 12px}
 .light i{width:58px;height:58px;border-radius:50%;background:var(--pl);flex:none;border:4px solid var(--mut)}
 .light b{display:block;font-size:22px;font-weight:800;line-height:1.15}
@@ -255,6 +258,21 @@ body.pane .toast{bottom:92px}
   <p class="note" id="lt-api-st" hidden></p>
   <p class="note">Изтегли от LocTracker списъка с колите (Excel) или снимай екрана със списъка. Колата светва в зелено, когато се намери по номер или IMEI и има данни от последните 2 дни. Колите, завършени без потвърждение, се отбелязват сами.</p>
   <div class="ltres" id="lt-res" hidden></div>
+ </div>
+</section>
+
+<section class="band" id="wkb">
+ <div class="wrap">
+  <h2>Работят в LocTracker <span id="wk-n"></span></h2>
+  <p class="rsum" id="wk-sum"></p>
+  <div class="scroll" id="wkw" hidden>
+   <table class="stack" id="wktbl">
+    <thead><tr><th>Кола</th><th>Последни данни</th><th>Одометър</th><th>Гориво</th><th>Тахограф</th><th>Разход (7 дни)</th></tr></thead>
+    <tbody id="wk-t"></tbody>
+   </table>
+  </div>
+  <p class="mut" id="wk-empty" hidden></p>
+  <p class="note">Колата минава тук сама, щом се види в LocTracker с данни от последните 2 дни. Зелената отметка значи, че данните идват; сивото тире — че ги няма. Натисни номера, за да отвориш колата.</p>
  </div>
 </section>
 
@@ -705,7 +723,7 @@ function afterLoad(){
 /* ---------- render: main ---------- */
 let raf=0;
 function schedule(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;renderAll()})}
-function renderAll(){renderHead();renderCounts();renderList();renderLtMain();renderRep();renderArch();renderLists();renderSms();if(S.open)fillWz();if(S.vopen)fillJv()}
+function renderAll(){renderHead();renderCounts();renderList();renderLtMain();renderWork();renderRep();renderArch();renderLists();renderSms();if(S.open)fillWz();if(S.vopen)fillJv()}
 function renderHead(){
  $('h1').textContent=F()+' → '+T();
  const n=live().length;
@@ -1169,38 +1187,48 @@ function applyLt(rows,src,quiet){
 /* автоматична проверка през сървъра (LocTracker API) */
 const LT_EVERY=10*60e3;let ltOn=false,ltBusy=false;
 async function ltApi(quiet){
- if(ltBusy||!ltOn||S.mode!=='db'||!allLoaded())return;
+ // проверката и отбелязването ги прави сървърът; данните идват тук с обичайното обновяване
+ if(ltBusy||!ltOn||S.mode!=='db')return;
  ltBusy=true;const b=$('lt-api'),st=$('lt-api-st');b.disabled=true;b.textContent='Проверява…';
  try{
-  const r=await fetch('/api/lt',{cache:'no-store',credentials:'same-origin'});const j=await r.json().catch(()=>({}));
+  const r=await fetch('/api/lt/apply',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'X-GPS':'1'}});const j=await r.json().catch(()=>({}));
   if(!r.ok){const m=j.detail||'Проверката в '+T()+' не успя.';st.hidden=false;st.textContent=m;if(!quiet)toast(m,0,1);return}
-  const res=applyLt(Array.isArray(j.rows)?j.rows:[],'автоматично',quiet);
-  await ltCons();
-  st.hidden=false;st.textContent=`Последна автоматична проверка: ${hm(Date.now())} · устройства в ${T()}: ${j.devices||0} · наши коли със свежи данни: ${res.okN}. Проверява се сама на всеки 10 минути, докато приложението е отворено.`;
+  const res=$('lt-res');res.hidden=false;
+  res.textContent=`Прочетени ${plural(j.devices||0,'устройство','устройства')} от ${T()}: намерени ${plural(j.found||0,'наша кола','наши коли')}, от тях ${j.ok||0} със свежи данни.`+(j.newOk?` Минаха в „Работят“: ${j.newOk}`+(j.conf?`, от тях ${j.conf} чакаха потвърждение.`:'.'):' Няма нови коли.');
+  if(!quiet||j.newOk)toast(j.newOk?`Минаха в „Работят“: ${plural(j.newOk,'кола','коли')}.`:'Проверено — няма нови коли.',true);
+  st.hidden=false;st.textContent=`Последна проверка: ${hm(j.at||Date.now())}. Сървърът проверява сам на всеки 10 минути.`;
  }catch(e){st.hidden=false;st.textContent='Няма връзка със сървъра — опитай пак.'}
  finally{ltBusy=false;b.disabled=false;b.textContent='Провери в '+T()+' сега'}
 }
-async function ltCons(){
- // разход на гориво за 7 дни — само за колите в работа или направени; обновява се на 3 часа
- const want=live().filter(c=>c.lt&&c.lt.d&&c.lt.d.dev&&(c.fin||c.wz||c.ltok)&&(!c.lt.d.cons||Date.now()-c.lt.d.cons.at>3*36e5)).slice(0,30);
- if(!want.length)return;
- try{
-  const r=await fetch('/api/lt/summary?devs='+encodeURIComponent(want.map(c=>c.lt.d.dev).join(';')),{cache:'no-store',credentials:'same-origin'});
-  if(!r.ok)return;const j=await r.json();const m=j&&j.sum||{};
-  for(const c of want){const v=m[c.lt.d.dev];if(!v)continue;c.lt.d.cons=cleanLtD({cons:v}).cons;persist('cars/'+c.id)}
-  schedule();
- }catch(e){}
-}
 const TST={0:'почивка',1:'на разположение',2:'работа',3:'шофиране'};
 const fmtN=(v,d)=>v==null?'':Number(v).toLocaleString('bg-BG',{maximumFractionDigits:d||0});
-function ltChecks(c){
- const d=c.lt&&c.lt.d;if(!d)return'';
- const row=(ok,name,val,alt)=>`<li class="${ok?'y':'n'}"><span aria-hidden="true">${ok?'✓':'—'}</span><b>${esc(name)}</b> ${esc(ok?val:(alt||'няма данни'))}</li>`;
+function ltVals(c){
+ // петте проверки: [име, има ли, стойност, текст при липса]
+ const d=c.lt&&c.lt.d;if(!d)return null;
  const ta=d.tacho,co=d.cons;
  const tv=ta?[ta.st!=null&&TST[ta.st]?TST[ta.st]:'',ta.drv?'шофьор '+ta.drv:'',ta.t?'към '+stamp(ta.t):''].filter(Boolean).join(' · ')||'има връзка':'';
  const cok=!!(co&&!co.err&&(co.l100!=null||co.used!=null));
  const cv=cok?[co.l100!=null?fmtN(co.l100,1)+' л/100 км':'',co.used!=null?fmtN(co.used,0)+' л':'',co.km!=null?'за '+fmtN(co.km,0)+' км':'',co.src?'('+co.src+', '+co.days+' дни)':''].filter(Boolean).join(' · '):'';
- return`<ul class="ltchk" aria-label="Данни от ${esc(T())}">${row(!!c.lt.when&&c.lt.ok,'Позиция',c.lt.last,c.lt.last?'стари данни: '+c.lt.last:'')}${row(d.odo!=null&&d.odo>0,'Одометър',fmtN(d.odo,0)+' км')}${row(d.fuel!=null&&d.fuel>0,'Гориво в резервоара',fmtN(d.fuel,0)+' л')}${row(!!ta,'Тахограф',tv)}${row(cok,'Разход на гориво',cv)}</ul>${co?'':`<p class="mut" style="font-size:14px;margin:0 0 8px">Разходът се зарежда при следващата проверка.</p>`}`;
+ return[['Позиция',!!c.lt.when&&c.lt.ok,c.lt.last,c.lt.last?'стари данни: '+c.lt.last:''],['Одометър',d.odo!=null&&d.odo>0,fmtN(d.odo,0)+' км'],['Гориво в резервоара',d.fuel!=null&&d.fuel>0,fmtN(d.fuel,0)+' л'],['Тахограф',!!ta,tv],['Разход на гориво',cok,cv,co?'':'зарежда се при следващата проверка']];
+}
+function ltChecks(c){
+ const v=ltVals(c);if(!v)return'';
+ return`<ul class="ltchk" aria-label="Данни от ${esc(T())}">${v.map(([n,ok,val,alt])=>`<li class="${ok?'y':'n'}"><span aria-hidden="true">${ok?'✓':'—'}</span><b>${esc(n)}</b> ${esc(ok?val:(alt||'няма данни'))}</li>`).join('')}</ul>`;
+}
+/* ---------- работещи коли: следените данни ---------- */
+function renderWork(){
+ const rows=live().filter(c=>c.ltok).sort((a,b)=>pkey(a.plate).localeCompare(pkey(b.plate)));
+ let full=0;
+ $('wk-t').innerHTML=rows.map(c=>{
+  const v=ltVals(c);
+  if(v&&v.every(x=>x[1]))full++;
+  const cells=v?v.map(([n,ok,val,alt])=>`<td class="wkc ${ok?'y':'n'}"><i aria-hidden="true">${ok?'✓':'—'}</i>${esc(ok?val:(alt||'няма'))}</td>`).join(''):`<td colspan="5" class="mut">${c.lt&&c.lt.src?'Отбелязана '+esc(c.lt.src)+' — данните идват при следващата проверка.':'Данните идват при следващата проверка.'}</td>`;
+  return`<tr><td><button type="button" class="lnk2" data-open="${esc(c.id)}"><b>${esc(c.plate||'без номер')}</b></button><small>${esc(vehText(c)||'')}</small></td>${cells}</tr>`;
+ }).join('');
+ $('wk-n').textContent=rows.length?`(${rows.length})`:'';
+ $('wkw').hidden=!rows.length;
+ const e=$('wk-empty');e.hidden=!!rows.length;e.textContent='Още няма коли, които да се виждат в '+T()+'. Щом смяната е направена и колата започне да праща данни, тя минава тук сама.';
+ $('wk-sum').textContent=rows.length?`Всички 5 данни идват от ${full} ${full===1?'кола':'коли'}; при останалите сивото тире показва какво липсва. Обновява се само на всеки 10 минути.`:'';
 }
 function ltAuto(){if(ltOn&&!document.hidden&&Date.now()-(S.set.ltAt||0)>LT_EVERY-30e3)ltApi(true)}
 async function ltInit(){
