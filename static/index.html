@@ -163,7 +163,7 @@ fieldset{border:0;padding:0;margin:0;min-width:0}
 .ltchk li.n{color:var(--mut)}
 #wktbl td{vertical-align:top}#wktbl small{display:block;color:var(--mut);font-size:14px}
 .wkc i{font-style:normal;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;font-weight:800;font-size:13px;margin-inline-end:6px;vertical-align:-3px}
-.wkc.y i{background:var(--ok);color:var(--bg)}.wkc.n{color:var(--mut)}.wkc.n i{background:var(--pl);color:var(--mut)}
+.wkc.y i{background:var(--ok);color:var(--bg)}.wkc.n{color:var(--mut)}.wkc.na{color:var(--mut);font-size:14px}.tacd summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}.tacd select{min-width:9em}#tac-t small{display:block;color:var(--mut);font-size:13px}.wkc.n i{background:var(--pl);color:var(--mut)}
 .light{display:flex;gap:16px;align-items:center;border:2px solid var(--pl);border-radius:12px;padding:16px;margin:4px 0 12px}
 .light i{width:58px;height:58px;border-radius:50%;background:var(--pl);flex:none;border:4px solid var(--mut)}
 .light b{display:block;font-size:22px;font-weight:800;line-height:1.15}
@@ -267,11 +267,15 @@ body.pane .toast{bottom:92px}
   <p class="rsum" id="wk-sum"></p>
   <div class="scroll" id="wkw" hidden>
    <table class="stack" id="wktbl">
-    <thead><tr><th>Кола</th><th>Последни данни</th><th>Одометър</th><th>Гориво</th><th>Тахограф</th><th>Разход (7 дни)</th></tr></thead>
+    <thead><tr><th>Кола</th><th>Последни данни</th><th>Одометър</th><th>Гориво</th><th>Разход (7 дни)</th><th>Тахограф (K-линия)</th><th>CAN2</th></tr></thead>
     <tbody id="wk-t"></tbody>
    </table>
   </div>
   <p class="mut" id="wk-empty" hidden></p>
+  <details class="tacd" style="margin-top:14px"><summary id="tac-sum">Модел на устройствата</summary>
+   <p class="note">Първите 8 цифри на IMEI са еднакви за един модел устройство. Избери модела веднъж за всяка група — важи за всички коли с това начало. Модел, въведен в самата кола, е с предимство. При FMC650, FMC640, FMB650, FMB640 и FMB630 се проверяват тахограф (K-линия) и CAN2.</p>
+   <div class="scroll"><table class="stack"><thead><tr><th>IMEI започва с</th><th>Коли</th><th>Например</th><th>Модел</th></tr></thead><tbody id="tac-t"></tbody></table></div>
+  </details>
   <div class="g2" style="align-items:end;margin-top:14px">
    <label>Език на PDF<select id="wk-lang"><option value="bg">Български</option><option value="en">English</option></select></label>
    <label class="ck" style="min-height:44px;align-items:center"><input type="checkbox" id="wk-all"> <span>Всички коли, не само тези с проблем</span></label>
@@ -552,7 +556,7 @@ const FRESH=48*3600e3;
 const PHK={plate:'Номер',talon:'Талон',sim:'SIM',imei:'Устройство',ph:'Снимка'};
 const TYP={sim:'Смяна на SIM карта',dev:'Ново устройство'};
 const STL={ok:'Работи',seen:'Вижда се в LocTracker',wait:'Чака потвърждение',prog:'В процес',new:'Не е започната'};
-const MODELS=['FMB920','FMB910','FMB900','FMB001','FMB003','FMB010','FMB020','FMB110','FMB120','FMB122','FMB125','FMB130','FMB140','FMB150','FMB202','FMB204','FMB630','FMB640','FMC001','FMC003','FMC125','FMC130','FMC150','FMC230','FMC234','FMC640','FMC650','FMC880','FMC920','FMM130','FMM640','FMM920'];
+const MODELS=['FMB920','FMB910','FMB900','FMB001','FMB003','FMB010','FMB020','FMB110','FMB120','FMB122','FMB125','FMB130','FMB140','FMB150','FMB202','FMB204','FMB630','FMB640','FMB650','FMC001','FMC003','FMC125','FMC130','FMC150','FMC230','FMC234','FMC640','FMC650','FMC880','FMC920','FMM130','FMM640','FMM920'];
 const LAT={'А':'A','В':'B','Е':'E','К':'K','М':'M','Н':'H','О':'O','Р':'P','С':'C','Т':'T','У':'Y','Х':'X'};
 const pkey=s=>String(s||'').toUpperCase().replace(/[\s.\-]/g,'').replace(/[АВЕКМНОРСТУХ]/g,c=>LAT[c]);
 function extractPlate(s){const t=String(s||'').toUpperCase().replace(/[АВЕКМНОРСТУХ]/g,c=>LAT[c]);const m=t.match(/(^|[^A-Z0-9])([ABEKMHOPCTYX]{1,2})[\s-]?(\d{4})[\s-]?([ABEKMHOPCTYX]{2})(?![A-Z0-9])/);return m?m[2]+m[3]+m[4]:''}
@@ -593,7 +597,7 @@ function cleanWz(d){
  const pv=d.pv&&typeof d.pv==='object'?{fin:isD(d.pv.fin)?d.pv.fin:'',finAt:num(d.pv.finAt),ltok:num(d.pv.ltok),conf:num(d.pv.conf)}:null;
  return{type:d.type==='sim'||d.type==='dev'?d.type:'',step:Math.min(4,Math.max(1,Math.round(num(d.step))||1)),at:num(d.at),cfg:num(d.cfg),fota:num(d.fota),nsim:s80(d.nsim),dimei:s80(d.dimei),nimei:s80(d.nimei),nmodel:s80(d.nmodel),simm:d.simm==='new'?'new':'same',notes:str(d.notes),tech:s80(d.tech),photos:cleanPh(d.photos),pv};
 }
-function cleanLtD(x){if(!x||typeof x!=='object')return null;const nn=v=>typeof v==='number'&&isFinite(v)?v:null;const ta=x.tacho&&typeof x.tacho==='object'?{st:nn(x.tacho.st),drv:s80(x.tacho.drv),t:num(x.tacho.t)}:null;const co=x.cons&&typeof x.cons==='object'?{l100:nn(x.cons.l100),used:nn(x.cons.used),km:nn(x.cons.km),src:s80(x.cons.src),days:num(x.cons.days),at:num(x.cons.at),err:!!x.cons.err}:null;return{dev:s80(x.dev),odo:nn(x.odo),fuel:nn(x.fuel),tacho:ta,cons:co}}
+function cleanLtD(x){if(!x||typeof x!=='object')return null;const nn=v=>typeof v==='number'&&isFinite(v)?v:null;const ta=x.tacho&&typeof x.tacho==='object'?{st:nn(x.tacho.st),drv:s80(x.tacho.drv),t:num(x.tacho.t)}:null;const co=x.cons&&typeof x.cons==='object'?{l100:nn(x.cons.l100),used:nn(x.cons.used),km:nn(x.cons.km),src:s80(x.cons.src),days:num(x.cons.days),at:num(x.cons.at),err:!!x.cons.err}:null;const cn=x.can&&typeof x.can==='object'?{rpm:nn(x.can.rpm),cfc:nn(x.can.cfc),ax:nn(x.can.ax)}:null;return{dev:s80(x.dev),odo:nn(x.odo),fuel:nn(x.fuel),tacho:ta,can:cn,cons:co}}
 function cleanLt(d){if(!d||typeof d!=='object')return null;return{at:num(d.at),ok:!!d.ok,when:num(d.when),last:s80(d.last),src:s80(d.src),imei:s80(d.imei),d:cleanLtD(d.d)}}
 function cleanCar(d,id){
  d=d||{};
@@ -606,7 +610,8 @@ function cleanJob(d,id){
  return{id,car:s80(d.car),plate:s80(d.plate),date:isD(d.date)?d.date:'',at:num(d.at),tech:s80(d.tech),type:d.type==='dev'?'dev':'sim',old:tri(o),nw:tri(n),veh:{make:s80(v.make),vmodel:s80(v.vmodel),year:s80(v.year),vin:s80(v.vin),t1:s80(v.t1),t2:s80(v.t2)},cfg:num(d.cfg),fota:num(d.fota),simm:d.simm==='new'?'new':'same',conf:num(d.conf),ltlast:s80(d.ltlast),photos:cleanPh(d.photos),notes:str(d.notes),sent:isD(d.sent)?d.sent:'',updated:num(d.updated),rev:num(d.rev),cid:str(d.cid)};
 }
 function cleanTank(d,id){d=d||{};return{id,plate:s80(d.plate),make:s80(d.make),t1:s80(d.t1),t2:s80(d.t2),el:!!d.el,note:str(d.note).slice(0,300),updated:num(d.updated),rev:num(d.rev),cid:str(d.cid)}}
-function cleanSet(d){d=d||{};return{from:s80(d.from),to:s80(d.to),dom:str(d.dom).slice(0,120),port:str(d.port).slice(0,10),proto:d.proto==='UDP'?'UDP':'TCP',ltAt:num(d.ltAt),ltN:num(d.ltN),ltM:num(d.ltM),ltOk:num(d.ltOk),ltSrc:s80(d.ltSrc),updated:num(d.updated),rev:num(d.rev),cid:str(d.cid)}}
+function cleanTac(x){const o={};if(x&&typeof x==='object')for(const[k,v]of Object.entries(x))if(/^\d{8}$/.test(k)&&MODELS.includes(v))o[k]=v;return o}
+function cleanSet(d){d=d||{};return{from:s80(d.from),to:s80(d.to),dom:str(d.dom).slice(0,120),port:str(d.port).slice(0,10),proto:d.proto==='UDP'?'UDP':'TCP',ltAt:num(d.ltAt),ltN:num(d.ltN),ltM:num(d.ltM),ltOk:num(d.ltOk),ltSrc:s80(d.ltSrc),tac:cleanTac(d.tac),updated:num(d.updated),rev:num(d.rev),cid:str(d.cid)}}
 const newCar=o=>Object.assign(cleanCar({},nid()),{created:Date.now()},o||{});
 const body=o=>{const b=clone(o);delete b.id;return b};
 const MAPS={cars:()=>S.cars,jobs:()=>S.jobs,tanks:()=>S.tanks};
@@ -1208,33 +1213,55 @@ async function ltApi(quiet){
 }
 const TST={0:'почивка',1:'на разположение',2:'работа',3:'шофиране'};
 const fmtN=(v,d)=>v==null?'':Number(v).toLocaleString('bg-BG',{maximumFractionDigits:d||0});
+const TACHO_M=new Set(['FMC650','FMC640','FMB650','FMB640','FMB630']);
+const tacOf=c=>{const im=digits(c.imei);return im.length>=8?im.slice(0,8):''};
+const devModel=c=>c.model||(S.set.tac||{})[tacOf(c)]||'';
+function hasTacho(c){const m=devModel(c),d=c.lt&&c.lt.d;return m?TACHO_M.has(m):!!(d&&d.tacho)}
 function ltVals(c){
- // петте проверки: [име, има ли, стойност, текст при липса]
+ // проверките: {k, n (име), ok, v (стойност), alt (при липса)}; тахограф и CAN2 само за моделите с тахограф
  const d=c.lt&&c.lt.d;if(!d)return null;
- const ta=d.tacho,co=d.cons;
+ const ta=d.tacho,co=d.cons,cn=d.can;
  const tv=ta?[ta.st!=null&&TST[ta.st]?TST[ta.st]:'',ta.drv?'шофьор '+ta.drv:'',ta.t?'към '+stamp(ta.t):''].filter(Boolean).join(' · ')||'има връзка':'';
  const cok=!!(co&&!co.err&&((co.l100||0)>0||(co.used||0)>0));
  const cv=cok?[co.l100!=null?fmtN(co.l100,1)+' л/100 км':'',co.used!=null?fmtN(co.used,0)+' л':'',co.km!=null?'за '+fmtN(co.km,0)+' км':'',co.src?'('+co.src+', '+co.days+' дни)':''].filter(Boolean).join(' · '):'';
- return[['Позиция',!!c.lt.when&&c.lt.ok,c.lt.last,c.lt.last?'стари данни: '+c.lt.last:''],['Одометър',d.odo!=null&&d.odo>0,fmtN(d.odo,0)+' км'],['Гориво в резервоара',d.fuel!=null&&d.fuel>0,fmtN(d.fuel,0)+' л'],['Тахограф',!!ta,tv],['Разход на гориво',cok,cv,co?'':'зарежда се при следващата проверка']];
+ const nok=!!(cn&&(cn.rpm||cn.cfc||cn.ax))||!!(co&&co.src==='CAN'&&cok);
+ const nv=nok?[cn&&cn.rpm?'обороти '+fmtN(cn.rpm,0):'',cn&&cn.cfc?'брояч гориво '+fmtN(cn.cfc,0)+' л':'',cn&&cn.ax?'ос 1: '+fmtN(cn.ax,0)+' кг':'',!cn&&co&&co.src==='CAN'?'разход от CAN':''].filter(Boolean).join(' · '):'';
+ const v=[{k:'pos',n:'Позиция',ok:!!c.lt.when&&c.lt.ok,v:c.lt.last,alt:c.lt.last?'стари данни: '+c.lt.last:''},{k:'odo',n:'Одометър',ok:d.odo!=null&&d.odo>0,v:fmtN(d.odo,0)+' км'},{k:'fuel',n:'Гориво в резервоара',ok:d.fuel!=null&&d.fuel>0,v:fmtN(d.fuel,0)+' л'},{k:'cons',n:'Разход на гориво',ok:cok,v:cv,alt:co?'':'зарежда се при следващата проверка'}];
+ if(hasTacho(c))v.push({k:'tacho',n:'Тахограф (K-линия)',ok:!!ta,v:tv},{k:'can',n:'CAN2',ok:nok,v:nv});
+ return v;
 }
 function ltChecks(c){
  const v=ltVals(c);if(!v)return'';
- return`<ul class="ltchk" aria-label="Данни от ${esc(T())}">${v.map(([n,ok,val,alt])=>`<li class="${ok?'y':'n'}"><span aria-hidden="true">${ok?'✓':'—'}</span><b>${esc(n)}</b> ${esc(ok?val:(alt||'няма данни'))}</li>`).join('')}</ul>`;
+ const m=devModel(c);
+ return`<ul class="ltchk" aria-label="Данни от ${esc(T())}">${v.map(x=>`<li class="${x.ok?'y':'n'}"><span aria-hidden="true">${x.ok?'✓':'—'}</span><b>${esc(x.n)}</b> ${esc(x.ok?x.v:(x.alt||'няма данни'))}</li>`).join('')}</ul><p class="mut" style="font-size:14px;margin:0 0 8px">${m?(TACHO_M.has(m)?esc(m)+' — проверяват се и тахографът (K-линия) и CAN2.':esc(m)+' — без тахограф, той не се проверява.'):'Моделът на устройството не е посочен — избери го в „Работят в '+esc(T())+'“ → „Модел на устройствата“.'}</p>`;
 }
 /* ---------- работещи коли: следените данни ---------- */
+const WK_COLS=['pos','odo','fuel','cons','tacho','can'];
 function renderWork(){
  const rows=live().filter(c=>c.ltok).sort((a,b)=>pkey(a.plate).localeCompare(pkey(b.plate)));
  let full=0;
  $('wk-t').innerHTML=rows.map(c=>{
   const v=ltVals(c);
-  if(v&&v.every(x=>x[1]))full++;
-  const cells=v?v.map(([n,ok,val,alt])=>`<td class="wkc ${ok?'y':'n'}"><i aria-hidden="true">${ok?'✓':'—'}</i>${esc(ok?val:(alt||'няма'))}</td>`).join(''):`<td colspan="5" class="mut">${c.lt&&c.lt.src?'Отбелязана '+esc(c.lt.src)+' — данните идват при следващата проверка.':'Данните идват при следващата проверка.'}</td>`;
-  return`<tr><td><button type="button" class="lnk2" data-open="${esc(c.id)}"><b>${esc(c.plate||'без номер')}</b></button><small>${esc(vehText(c)||'')}</small></td>${cells}</tr>`;
+  if(v&&v.every(x=>x.ok))full++;
+  const m=devModel(c);
+  const cells=v?WK_COLS.map(k=>{const x=v.find(y=>y.k===k);if(!x)return`<td class="wkc na">не се отнася</td>`;return`<td class="wkc ${x.ok?'y':'n'}"><i aria-hidden="true">${x.ok?'✓':'—'}</i>${esc(x.ok?x.v:(x.alt||'няма'))}</td>`}).join(''):`<td colspan="6" class="mut">${c.lt&&c.lt.src?'Отбелязана '+esc(c.lt.src)+' — данните идват при следващата проверка.':'Данните идват при следващата проверка.'}</td>`;
+  return`<tr><td><button type="button" class="lnk2" data-open="${esc(c.id)}"><b>${esc(c.plate||'без номер')}</b></button><small>${esc([vehText(c),m||'модел ?'].filter(Boolean).join(' · '))}</small></td>${cells}</tr>`;
  }).join('');
  $('wk-n').textContent=rows.length?`(${rows.length})`:'';
  $('wkw').hidden=!rows.length;
  const e=$('wk-empty');e.hidden=!!rows.length;e.textContent='Още няма коли, които да се виждат в '+T()+'. Щом смяната е направена и колата започне да праща данни, тя минава тук сама.';
- $('wk-sum').textContent=rows.length?`Всички 5 данни идват от ${full} ${full===1?'кола':'коли'}; при останалите сивото тире показва какво липсва. Обновява се само на всеки 10 минути.`:'';
+ $('wk-sum').textContent=rows.length?`Всички данни идват от ${full} ${full===1?'кола':'коли'}; при останалите сивото тире показва какво липсва. Тахограф (K-линия) и CAN2 се проверяват само при FMC650, FMC640, FMB650, FMB640 и FMB630. Обновява се само на всеки 10 минути.`:'';
+ renderTac();
+}
+function renderTac(){
+ // модел по първите 8 цифри на IMEI — те са еднакви за един модел устройство
+ const g=new Map();
+ for(const c of live()){const t=tacOf(c);if(!t)continue;const x=g.get(t)||{n:0,pl:[],own:new Set()};x.n++;if(x.pl.length<4)x.pl.push(c.plate);if(c.model)x.own.add(c.model);g.set(t,x)}
+ const tac=S.set.tac||{},opts=v=>`<option value="">не знам</option>`+MODELS.map(m=>`<option${m===v?' selected':''}>${m}</option>`).join('');
+ const unk=[...g.keys()].filter(t=>!tac[t]).length;
+ $('tac-sum').textContent=`Модел на устройствата${unk?` — непосочени групи: ${unk} от ${g.size}`:' — всички групи са посочени'}`;
+ const html=[...g.entries()].sort((a,b)=>b[1].n-a[1].n).map(([t,x])=>`<tr><td><b>${t}…</b></td><td>${x.n}</td><td>${esc(x.pl.join(', '))}${x.n>x.pl.length?' …':''}${x.own.size?`<small>въведено в колата: ${esc([...x.own].join(', '))}</small>`:''}</td><td><select data-tac="${t}" aria-label="Модел за IMEI ${t}">${opts(tac[t]||'')}</select></td></tr>`).join('');
+ const tb=$('tac-t');if(tb.dataset.h!==html){if(!tb.contains(document.activeElement)){tb.innerHTML=html;tb.dataset.h=html}}
 }
 function ltAuto(){if(ltOn&&!document.hidden&&Date.now()-(S.set.ltAt||0)>LT_EVERY-30e3)ltApi(true)}
 async function ltInit(){
@@ -1650,6 +1677,7 @@ $('r-num').addEventListener('change',()=>{schedule();snapHot()});
 $('r-dl').addEventListener('click',async()=>{if(!(await saveFile(`spravka_napraveni_${today()}.html`,repHtml(),'Справката е изтеглена — прати файла по Viber или имейл.')))copyText(repText(),'Изтеглянето не е достъпно тук — справката е копирана като текст.')});
 $('r-copy').addEventListener('click',()=>copyText(repText(),'Справката е копирана — постави я във Viber.'));
 try{$('wk-lang').value=localStorage.getItem('gps_pdf_lang')==='en'?'en':'bg'}catch(e){}
+$('tac-t').addEventListener('change',e=>{const t=e.target.dataset&&e.target.dataset.tac;if(!t)return;const b=clone(S.set);const o=Object.assign({},S.set.tac||{});if(e.target.value)o[t]=e.target.value;else delete o[t];S.set.tac=o;persist(SET_P,true);pushUndo(e.target.value?'Модел за IMEI '+t+'…: '+e.target.value:'Моделът за IMEI '+t+'… е изчистен',[{p:SET_P,before:b}]);delete $('tac-t').dataset.h;schedule()});
 $('wk-lang').addEventListener('change',()=>{try{localStorage.setItem('gps_pdf_lang',$('wk-lang').value)}catch(e){}});
 $('wk-pdf').addEventListener('click',()=>{const a=document.createElement('a');a.href='/api/tech.pdf?lang='+$('wk-lang').value+'&all='+($('wk-all').checked?1:0);a.download='';document.body.appendChild(a);a.click();a.remove();toast($('wk-lang').value==='en'?'PDF на английски се изтегля.':'PDF-ът се изтегля.',true)});
 $('r-csv').addEventListener('click',async()=>{if(!(await saveFile(`spravka_napraveni_${today()}.csv`,String.fromCharCode(65279)+repCsv()+'\r\n','Файлът е изтеглен — отвори го с Excel.')))copyText(repCsv().replace(/;/g,'\t'),'Изтеглянето не е достъпно тук — таблицата е копирана, постави я в Excel.')});

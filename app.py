@@ -648,8 +648,11 @@ def lt_rows():
         if fuel is None:
             f = (num_or_none(p.get('fuelLevelTank1')) or 0) + (num_or_none(p.get('fuelLevelTank2')) or 0)
             fuel = f or None
+        # данни от CAN шината: обороти, брояч на гориво от CAN, натоварване по оси
+        can = {k: num_or_none(p.get(f)) for k, f in (('rpm', 'engineRPM'), ('cfc', 'canFuelCounter'), ('ax', 'axis1Weight'))}
+        can = {k: v for k, v in can.items() if v}
         rows.append({'cells': [d.get('registrationNumber') or '', d.get('name') or '', n], 'dev': n, 't': int(t or 0),
-                     'odo': num_or_none(p.get('odometerValue')), 'fuel': fuel, 'tacho': lt_tacho(tmap.get(n), p)})
+                     'odo': num_or_none(p.get('odometerValue')), 'fuel': fuel, 'tacho': lt_tacho(tmap.get(n), p), 'can': can or None})
     return rows, len(dev)
 
 
@@ -733,7 +736,7 @@ def lt_apply(min_gap=120):
             c = cars[cid]
             old = c.get('lt') if isinstance(c.get('lt'), dict) else {}
             od = old.get('d') if isinstance(old.get('d'), dict) else {}
-            dd = {'dev': r['dev'], 'odo': r['odo'], 'fuel': r['fuel'], 'tacho': r['tacho'],
+            dd = {'dev': r['dev'], 'odo': r['odo'], 'fuel': r['fuel'], 'tacho': r['tacho'], 'can': r.get('can'),
                   'cons': cons.get(r['dev']) or (od.get('cons') if od.get('dev') == r['dev'] else None)}
             last = sofia_stamp(r['t']) if r['t'] else ''
             if r['ok']:
@@ -816,7 +819,8 @@ def tech_pdf(req: Request, lang: str = 'bg', all: int = 0):
     try:
         import techpdf
         d = get_db()
-        data = techpdf.build(d.all('cars'), d.all('tanks'), 'en' if lang == 'en' else 'bg', only_bad=not all)
+        meta = d.all('meta').get('settings') or {}
+        data = techpdf.build(d.all('cars'), d.all('tanks'), 'en' if lang == 'en' else 'bg', only_bad=not all, tac=meta.get('tac'))
     except Exception as e:
         return db_fail(e)
     day = datetime.datetime.utcnow().strftime('%Y-%m-%d')

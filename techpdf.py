@@ -7,6 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = os.path.join(HERE, 'static', 'fonts', 'DejaVuSans.ttf')
 FONT_B = os.path.join(HERE, 'static', 'fonts', 'DejaVuSans-Bold.ttf')
 FRESH_MS = 48 * 3600 * 1000
+TACHO_M = {'FMC650', 'FMC640', 'FMB650', 'FMB640', 'FMB630'}
 
 TX = {
     'bg': {
@@ -16,10 +17,11 @@ TX = {
         'only': 'Показани са само колите, при които нещо липсва.',
         'all': 'Показани са всички коли, които работят или чакат потвърждение.',
         'cols': ['Рег. номер', 'Автомобил', 'Устройство', 'Последни данни', 'Не работи', 'Работи'],
-        'pos': 'Позиция', 'odo': 'Одометър', 'fuel': 'Гориво в резервоара', 'tacho': 'Тахограф', 'cons': 'Разход на гориво',
+        'pos': 'Позиция', 'odo': 'Одометър', 'fuel': 'Гориво в резервоара', 'tacho': 'Тахограф (K-линия)', 'can': 'CAN2', 'cons': 'Разход на гориво',
         'notseen': 'Не се вижда в LocTracker', 'old': 'Позиция — стари данни', 'never': 'няма данни',
         'none': 'Няма коли с липсващи данни.', 'all_ok': 'всичко идва',
-        'note': 'Свежа позиция = данни от последните 48 часа. Разходът е за последните 7 дни. Данните се проверяват автоматично на всеки 10 минути.',
+        'note': 'Свежа позиция = данни от последните 48 часа. Разходът е за последните 7 дни. Тахограф (K-линия) и CAN2 се проверяват само при FMC650, FMC640, FMB650, FMB640 и FMB630. Данните се проверяват автоматично на всеки 10 минути.',
+        'unk': 'модел ?',
         'page': 'стр.',
     },
     'en': {
@@ -29,10 +31,11 @@ TX = {
         'only': 'Only vehicles with missing data are listed.',
         'all': 'All vehicles that are working or awaiting confirmation are listed.',
         'cols': ['Plate', 'Vehicle', 'Device', 'Last data', 'Not working', 'Working'],
-        'pos': 'GPS position', 'odo': 'Odometer', 'fuel': 'Fuel level', 'tacho': 'Tachograph', 'cons': 'Fuel consumption',
+        'pos': 'GPS position', 'odo': 'Odometer', 'fuel': 'Fuel level', 'tacho': 'Tachograph (K-line)', 'can': 'CAN2', 'cons': 'Fuel consumption',
         'notseen': 'Not visible in LocTracker', 'old': 'GPS position — data is old', 'never': 'no data',
         'none': 'No vehicles with missing data.', 'all_ok': 'all data OK',
-        'note': 'Fresh position = data from the last 48 hours. Consumption covers the last 7 days. Data is checked automatically every 10 minutes.',
+        'note': 'Fresh position = data from the last 48 hours. Consumption covers the last 7 days. Tachograph (K-line) and CAN2 are checked only on FMC650, FMC640, FMB650, FMB640 and FMB630. Data is checked automatically every 10 minutes.',
+        'unk': 'model ?',
         'page': 'page',
     },
 }
@@ -79,7 +82,12 @@ def _num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def checks(c, now_ms):
+def dev_model(c, tac):
+    im = re.sub(r'\s', '', str(c.get('imei') or ''))
+    return c.get('model') or (tac or {}).get(im[:8]) or ''
+
+
+def checks(c, now_ms, tac=None):
     """Връща (seen, [(ключ, работи ли)]) по същите правила като екрана на колата."""
     lt = c.get('lt') if isinstance(c.get('lt'), dict) else {}
     d = lt.get('d') if isinstance(lt.get('d'), dict) else None
@@ -88,16 +96,21 @@ def checks(c, now_ms):
     co = d.get('cons') if isinstance(d.get('cons'), dict) else None
     pos_ok = bool(lt.get('when')) and bool(lt.get('ok')) and now_ms - (lt.get('when') or 0) <= FRESH_MS
     cons_ok = bool(co and not co.get('err') and ((co.get('l100') or 0) > 0 or (co.get('used') or 0) > 0))
-    return True, [
+    out = [
         ('pos', pos_ok),
         ('odo', _num(d.get('odo')) and d['odo'] > 0),
         ('fuel', _num(d.get('fuel')) and d['fuel'] > 0),
-        ('tacho', bool(d.get('tacho'))),
         ('cons', cons_ok),
     ]
+    m = dev_model(c, tac)
+    if (m in TACHO_M) if m else bool(d.get('tacho')):
+        cn = d.get('can') if isinstance(d.get('can'), dict) else {}
+        can_ok = any(cn.get(k) for k in ('rpm', 'cfc', 'ax')) or bool(co and co.get('src') == 'CAN' and cons_ok)
+        out += [('tacho', bool(d.get('tacho'))), ('can', can_ok)]
+    return True, out
 
 
-def build(cars, tanks, lang='bg', only_bad=True, now_ms=None, tz=None):
+def build(cars, tanks, lang='bg', only_bad=True, now_ms=None, tz=None, tac=None):
     t = TX.get(lang) or TX['bg']
     if tz is None:
         try:
@@ -110,7 +123,7 @@ def build(cars, tanks, lang='bg', only_bad=True, now_ms=None, tz=None):
     for c in cars.values():
         if not isinstance(c, dict) or not (c.get('ltok') or c.get('fin')):
             continue
-        seen, ch = checks(c, now_ms)
+        seen, ch = checks(c, now_ms, tac)
         if not seen:
             miss, okl = [t['notseen']], []
         else:
@@ -129,7 +142,7 @@ def build(cars, tanks, lang='bg', only_bad=True, now_ms=None, tz=None):
         veh = ' '.join(words)
         if c.get('year'):
             veh = (veh + ', ' if veh else '') + str(c['year'])
-        dev = ' · '.join(x for x in [c.get('model') or '', ('IMEI ' + str(c['imei'])) if c.get('imei') else ''] if x)
+        dev = ' · '.join(x for x in [dev_model(c, tac) or t['unk'], ('IMEI ' + str(c['imei'])) if c.get('imei') else ''] if x)
         lt = c.get('lt') if isinstance(c.get('lt'), dict) else {}
         if lang == 'en':
             veh = _latin(veh)
