@@ -1207,7 +1207,7 @@ function ltVals(c){
  const d=c.lt&&c.lt.d;if(!d)return null;
  const ta=d.tacho,co=d.cons;
  const tv=ta?[ta.st!=null&&TST[ta.st]?TST[ta.st]:'',ta.drv?'шофьор '+ta.drv:'',ta.t?'към '+stamp(ta.t):''].filter(Boolean).join(' · ')||'има връзка':'';
- const cok=!!(co&&!co.err&&(co.l100!=null||co.used!=null));
+ const cok=!!(co&&!co.err&&((co.l100||0)>0||(co.used||0)>0));
  const cv=cok?[co.l100!=null?fmtN(co.l100,1)+' л/100 км':'',co.used!=null?fmtN(co.used,0)+' л':'',co.km!=null?'за '+fmtN(co.km,0)+' км':'',co.src?'('+co.src+', '+co.days+' дни)':''].filter(Boolean).join(' · '):'';
  return[['Позиция',!!c.lt.when&&c.lt.ok,c.lt.last,c.lt.last?'стари данни: '+c.lt.last:''],['Одометър',d.odo!=null&&d.odo>0,fmtN(d.odo,0)+' км'],['Гориво в резервоара',d.fuel!=null&&d.fuel>0,fmtN(d.fuel,0)+' л'],['Тахограф',!!ta,tv],['Разход на гориво',cok,cv,co?'':'зарежда се при следващата проверка']];
 }
